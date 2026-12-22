@@ -39,7 +39,8 @@ export const CONFIG = {
     main: {
       // 舞台 (web/stage.js)。CAD:倒吊輕隔間離後牆 6.9 m、下緣 7.00 m;前方平頂 8.50 m 到 y = 11.46;布幕 9.6 x 5.4 m。布簾位置與桁架前後位置為假設
       // front = 天花方案從這裡開始;valances = 橫眉、legs = 側簾 (左右對稱):[x0, x1, y, 下緣, 上緣, 摺深]
-      stage: { front: 11.51, part: { x: 10.05, y: [6.89, 6.99], z: [7, 8.56], panel: 2.5 }, shell: { x: 10.05, z0: 8.4, z: 9.6 }, slabs: [[-14.2, 6.99, 8.5, 14.2, 11.51, 8.52], [-14.2, 11.46, 7.7, 14.2, 11.51, 8.52]], lamps: [{ y: 9.2, z: 8.5, n: 8, pitch: 2.6 }],
+      // black = 舞台內的牆面 (最外層布簾以內) 一律黑色,不跟著牆面方案
+      stage: { black: { y: 6.66, mat: { c: '#0d0d0f', r: 0.95 } }, front: 11.51, part: { x: 10.05, y: [6.89, 6.99], z: [7, 8.56], panel: 2.5 }, shell: { x: 10.05, z0: 8.4, z: 9.6 }, slabs: [[-14.2, 6.99, 8.5, 14.2, 11.51, 8.52], [-14.2, 11.46, 7.7, 14.2, 11.51, 8.52]], lamps: [{ y: 9.2, z: 8.5, n: 8, pitch: 2.6 }],
         truss: { x: 6, z: 7.6, y: [1.9, 2.7, 4.9, 5.7] }, screen: { rect: [-4.8, 0.7, 4.8, 6.1], y: 0.28 }, pleat: 0.19, mats: STAGE_MATS,
         valances: [[-9.7, 9.7, 6.72, 6.45, 7.75, 0.055], [-8.6, 8.6, 4.3, 6.22, 7.75, 0.055], [-6.6, 6.6, 0.8, 6.14, 7.7, 0.05]], legs: [[8.95, 9.62, 6.6, 0.315, 7.7, 0.07], [7.35, 8.45, 4.18, 0.315, 7.7, 0.07], [4.95, 6.55, 0.62, 0.315, 7.7, 0.07]] },
       // 走道踏步的金屬止滑條 (踏面 50、立面 30 mm,含兩道黑色止滑嵌條);x = 只裝在這些 |x| 範圍 (後排平台只有走道要裝)
@@ -128,11 +129,11 @@ export const CONFIG = {
       zones: [[-29.7, 4.89, -14.47, 26.27], [-14.35, 2.05, 14.35, 26.27], [14.47, 4.89, 29.73, 26.27]],
       lights: { amb: 1.35, room: [[-22, 11, 9], [-22, 20, 9], [22, 11, 9], [22, 20, 9], [-7, 9, 9], [7, 9, 9], [-7, 20, 9], [7, 20, 9]], power: 400, angle: 1.05, stage: [[-4, 10, 8, -2, 1.5], [4, 10, 8, 2, 1.5]], stagePower: 260 },
       views: [{ label: '全廳', p: [27.5, 24.6, 1.75], t: [-10, 9, 1.4] }, { label: '餐桌擺設', p: [-25.35, 12.25, 1.4], t: [-27.03, 10.49, 0.8] }, { label: '主舞台', p: [0, 25, 1.7], t: [0, 0, 1.5] }, { label: '隔屏收納區', p: [16.9, 20.6, 1.7], t: [15.2, 27, 1.4] }, { label: '隔屏立面', p: [24.5, 6, 2], t: [14.4, 17, 1.3] }, { label: '牆面立面', p: [-22, 14, 1.6], t: [-29.7, 20, 1.5] }, { label: '隔屏俯瞰', p: [21.5, 32.5, 8.5], t: [16.2, 25, 0.6], top: true }, { label: '全區俯瞰', p: [0, 41, 27], t: [0, 16, 0], top: true }],
+      sets: { C: { ceil: 'A' } }, // 天花只有 A、B 兩款,整套 C 搭配方格吸音板
       ceil: {
         A: { label: '方格吸音板', build: 'coves', keep: true, tint: WHITE, light: WARM },
         // 漂浮天花板:邊板底 3.1 m;板底 3.0 m、厚 100 mm,板縫 350 mm;lamp = 筒燈 [半徑, 燈底高]、dot = 邊板小嵌燈半徑
         B: { label: '漂浮天花板', build: 'floating', border: 1.25, cell: [4.3, 3.1], gap: 0.35, z: 3.0, t: 0.1, lamp: [0.05, 3.04], dot: 0.028, main: { c: '#e4dcd0', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, light: { ...WARM, e: 5 }, can: { c: '#2a2522', r: 0.5, m: 0.4 } },
-        C: { label: '斜紋菱格', build: 'lattice', cell: 1.7, main: { c: '#8a6a45', s: 'brushed', size: 0.5, r: 0.45, m: 0.6 }, accent: BRASS, light: { ...WARM, e: 6 } },
       },
       wall: { // screen = 活動隔屏的表面
         A: { label: '胡桃木壁板', build: 'panels', w: 1.2, depth: 0.035, tint: { c: '#8a6a52', s: 'walnut', size: 1.2, r: 0.7 }, main: { ...WALNUT, c: '#a5805f' }, accent: BRASS, dark: BLACK, screen: { ...WALNUT, c: '#ad8866' } },
@@ -142,9 +143,9 @@ export const CONFIG = {
       carpet3: {
         // 型錄 BON-012「1625 Nebula 星云」實品色塊 (tools/bake_carpets.py 產生);size = 整張貼圖鋪幾公尺;
         // tone = 顏色校正 (越深越暗),讓「全亮」燈光下的地毯接近型錄顏色
-        A: { label: '1625180 酒紅', type: 'image', src: './tex/nebula_1625180.jpg', size: 4, tone: '#a0a0a0' },
+        A: { label: '1625010 土黃', type: 'image', src: './tex/nebula_1625010.jpg', size: 4, tone: '#a6a6a6' },
         B: { label: '1625110 深藍', type: 'image', src: './tex/nebula_1625110.jpg', size: 4, tone: '#70d8e0' },
-        C: { label: '1625010 土黃', type: 'image', src: './tex/nebula_1625010.jpg', size: 4, tone: '#a6a6a6' },
+        C: { label: '1625180 酒紅', type: 'image', src: './tex/nebula_1625180.jpg', size: 4, tone: '#a0a0a0' },
       },
     },
   },

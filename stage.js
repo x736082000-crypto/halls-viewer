@@ -13,6 +13,25 @@ function drape([x0, x1, y, z0, z1, amp], pleat, rand) {
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
 }
 
+// 把世界座標的三角形沿 y = Y 切開,傳回 [觀眾席側, 舞台側] 兩個幾何 (沒有就是 null)
+function splitAt(geo, Y) {
+  const g = geo.index ? geo.toNonIndexed() : geo, names = Object.keys(g.attributes), A = names.map((k) => g.attributes[k]), out = [{}, {}].map(() => names.map(() => []));
+  const get = (i) => A.map((a) => Array.from({ length: a.itemSize }, (_, c) => a.getComponent(i, c))), P = names.indexOf('position'), D = (v) => -v[P][2] - Y;
+  const mix = (a, b, t) => a.map((x, k) => x.map((q, c) => q + (b[k][c] - q) * t));
+  for (let i = 0; i < A[P].count; i += 3) { const T = [get(i), get(i + 1), get(i + 2)];
+    [1, -1].forEach((s, side) => { const poly = []; T.forEach((a, k) => { const b = T[(k + 1) % 3], da = D(a) * s, db = D(b) * s; if (da >= 0) poly.push(a); if ((da > 0 && db < 0) || (da < 0 && db > 0)) poly.push(mix(a, b, da / (da - db))); });
+      if (poly.every((v) => Math.abs(D(v)) < 1e-6) && side) return;
+      for (let k = 1; k < poly.length - 1; k++) for (const v of [poly[0], poly[k], poly[k + 1]]) v.forEach((x, n) => out[side][n].push(...x)); }); }
+  return out.map((o) => { if (!o[P].length) return null; const r = new THREE.BufferGeometry(); names.forEach((k, n) => r.setAttribute(k, new THREE.Float32BufferAttribute(o[n], A[n].itemSize))); return r; });
+}
+// 舞台內 (y < black.y) 的牆面改成黑色:root 底下符合 test 的網格沿布簾線切開,內側換材質;舞台內的燈具拿掉
+export function blackout(root, { y, mat }, material, test) {
+  root.updateMatrixWorld(true); const L = []; root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && test(o)) L.push(o); });
+  for (const m of L) { const w = m.geometry.clone().applyMatrix4(m.matrixWorld), inv = m.matrixWorld.clone().invert(), [front, back] = splitAt(w, y); if (!back) continue;
+    if (m.userData.mat !== 'light') { const b = new THREE.Mesh(back.applyMatrix4(inv), material(mat)); b.receiveShadow = true; b.userData = { ...m.userData, role: 'black', mat: 'black' }; b.position.copy(m.position); b.quaternion.copy(m.quaternion); b.scale.copy(m.scale); m.parent.add(b); }
+    if (front) m.geometry = front.applyMatrix4(inv); else m.parent.remove(m); }
+}
+
 // 傳回 { fixed: 布幕與布簾、top: 天花部分 (跟著「顯示天花」開關) }
 export function buildStage(C, material) {
   const F = new Kit(), T = new Kit(), { part: P, shell: S } = C; let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;

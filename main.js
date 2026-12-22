@@ -17,7 +17,7 @@ import { setWash, washLevel, washMaterial, addWashCoord, buildWashLamps } from '
 import { RoomProbe, loadBaked, floorAO, vertexAO } from './baked.js';
 import { buildDoors } from './doors.js';
 import { LedScreen } from './screen.js';
-import { buildStage } from './stage.js';
+import { buildStage, blackout } from './stage.js';
 import { findEdges, buildNosing } from './nosing.js';
 
 const $ = (s) => document.querySelector(s), V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
@@ -151,6 +151,7 @@ async function loadSpace(key) {
   if (C.stage) { // 舞台天花與布簾 (web/stage.js):不屬於任何天花方案;模型原本伸進舞台的天花在隔間處切齊
     const g = buildStage(C.stage, material);
     S.root.add(g.fixed, g.top); S.stage = g; S.top.push(g.top);
+    if (C.stage.black) blackout(S.root, C.stage.black, material, (o) => ['wall', 'col'].includes(o.userData.role));
   }
   if (C.partition) S.parts = [new Partition('A', 1, panels.A, addDoor(S, 1)), new Partition('B', -1, panels.B, addDoor(S, -1))];
   return (spaces[key] = S);
@@ -159,11 +160,11 @@ async function loadSpace(key) {
 // ---------- 方案 ----------
 const setRole = (role, mat) => cur.root.traverse((o) => { if (o.isMesh && o.userData.role === role) o.material = mat; });
 function pick(kind, k) {
-  const S = cur, def = S.C[kind][k]; S.pick[kind] = k;
+  const S = cur; if (!S.C[kind][k]) k = setOf(S.C, k, kind); /* 舊網址可能指到已刪除的款式 */ const def = S.C[kind][k]; S.pick[kind] = k;
   if (kind === 'carpet3') setRole(kind, material({ c: def.tone ?? '#ffffff', s: 'carpet', size: 0.9, r: 1, ao: S.key, gain: CONFIG.probe.carpet }, { type: def.type, colors: def.colors, src: def.src, size: def.size }));
   else {
     const ww = kind === 'wall' && S.C.wash, W = (d, v = true) => (ww && !d.e && !d.m ? { ...d, wash: v } : d); // 洗牆燈照得到的牆面材質
-    if (!S.built[kind + k]) { S.root.add((S.built[kind + k] = buildScheme(kind, def, S.data, (n) => material(W(def[n], 'attr'), def[n].pattern)))); if (ww) addWashCoord(S.built[kind + k], S.data.faces); }
+    if (!S.built[kind + k]) { S.root.add((S.built[kind + k] = buildScheme(kind, def, S.data, (n) => material(W(def[n], 'attr'), def[n].pattern)))); if (kind === 'wall' && S.C.stage?.black) blackout(S.built[kind + k], S.C.stage.black, material, () => true); if (ww) addWashCoord(S.built[kind + k], S.data.faces); }
     if (def.tint) setRole(kind, material({ ...W(def.tint), ...(kind === 'ceil' && S.C.stage && { clip: S.C.stage.front }) }));
     if (kind === 'ceil') showCeil($('#showCeil').checked);
     else { for (const [i, g] of Object.entries(S.built)) if (i.startsWith('wall')) g.visible = i === kind + k; S.root.traverse((o) => { if (o.userData.role === 'col') o.material = def.column ? material(def.column) : o.userData.tinted && def.tint ? material(def.tint) : o.userData.base; }); if (C_DOOR(S.C)) setRole('door', material(def.door ?? (def.main ? { ...def.main, vc: undefined } : def.tint))); if (S.pil) S.pil.visible = !!def.keepPilaster; if (def.screen) setRole('screen', material(W(def.screen))); }
@@ -279,7 +280,7 @@ function buildPanel(S) {
   const C = S.C; $('#title').textContent = C.label; $('#sub').textContent = C.sub; ['sets', ...KINDS, 'views', 'parts'].forEach((i) => ($('#' + i).innerHTML = ''));
   for (const k of 'ABC') {
     btn('#sets', k, k, () => KINDS.forEach((x) => pick(x, setOf(C, k, x))));
-    for (const x of KINDS) { const b = btn('#' + x, k, `<b>${k}</b>${C[x][k].label}`, () => pick(x, k)); if (x === 'carpet3') { const i = document.createElement('i'); i.style.backgroundImage = `url(${swatch(C[x][k])})`; b.prepend(i); } }
+    for (const x of KINDS) { if (!C[x][k]) continue; const b = btn('#' + x, k, `<b>${k}</b>${C[x][k].label}`, () => pick(x, k)); if (x === 'carpet3') { const i = document.createElement('i'); i.style.backgroundImage = `url(${swatch(C[x][k])})`; b.prepend(i); } }
   }
   C.views.forEach((v, i) => btn('#views', i, v.label, () => goView(i)));
   $('#partBox').hidden = !S.parts.length;
