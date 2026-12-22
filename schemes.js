@@ -6,7 +6,7 @@ const rng = (s) => () => { s = Math.imul(s ^ (s >>> 15), 2246822519) + 0x9e3779b
 const V = (x, y, z) => new THREE.Vector3(x, z, -y);
 
 // 把很多小零件依材質收集起來,最後每種材質合併成一個 mesh
-class Kit {
+export class Kit {
   constructor() { this.b = {}; }
   add(mat, g) { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); (this.b[mat] ??= []).push(g); }
   box(mat, x0, y0, z0, x1, y1, z1, M) {
@@ -146,7 +146,8 @@ const inRect = (Z, x, y, m = 0) => Z.some(([x0, y0, x1, y1]) => x > x0 + m && x 
 const CEIL = {
   // 大廳 A:矩形漂浮天花。全部同一尺寸的岩棉板,不裁切;每 group 排留一道燈槽,燈具只裝在槽內
   // size = 板 [左右, 前後, 厚]、gap = 板縫 [左右, 前後]、slot = 燈槽寬、drop = 板底低於原天花線、clear = 離側牆、skip = 不裝的範圍、pot = 筒燈 [半徑, 長]、bar = 線燈長
-  islands(K, data, { size: [w, d, t], gap: [gx, gy], group, slot, y0, y1, half, clear, drop, skip = [], pot: can, bar }) {
+  islands(K, data, { size: [w, d, t], gap: [gx, gy], group, slot, y0, y1, half, clear, drop, skip: skip0 = [], pot: can, bar }) {
+    const skip = [...skip0, [-99, -9, 99, data.front ?? -9]];
     const L = ceilLine(data), z = (y) => lerpAt(L, y) - drop, G = group * d + (group - 1) * gy, n = Math.floor((y1 - y0 + slot) / (G + slot)), s = (y0 + y1 - n * (G + slot) + slot) / 2;
     const wall = (y) => { let x = half; for (const { a, b, nrm } of data.faces) if (Math.abs(nrm[0]) > 0.5 && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1])) x = Math.min(x, Math.abs(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]))); return x - clear; };
     const hit = (x0, a, x1, b) => skip.some((k) => x0 < k[2] && x1 > k[0] && a < k[3] && b > k[1]), m = Math.floor((2 * half + gx) / (w + gx) / 2) * 2, xs = Array.from({ length: m }, (_, i) => (i - (m - 1) / 2) * (w + gx));
@@ -160,6 +161,30 @@ const CEIL = {
       for (let i = 0; i <= m; i++) { const x = (i - m / 2) * (w + gx); if (Math.abs(x) + can[0] > W || hit(x - 0.1, y - 0.1, x + 0.1, y + 0.1)) continue; K.add('can', new THREE.CylinderGeometry(can[0], can[0], can[1], 18).translate(x, Z + can[1] / 2, -y)); K.add('light', new THREE.CylinderGeometry(can[0] * 0.72, can[0] * 0.72, 0.006, 16).translate(x, Z - 0.001, -y)); } }
     K.count = count;
   },
+  // 大廳 A:正方形漂浮板 (唯一規格、不裁切) + 牆邊同高程的暗架平頂收邊
+  // size 板邊長、t 板厚、gap 間隔、edge 收邊寬 [左右與後側的下限, 舞台側]、omit 不裝板的範圍 (改做收邊)、cut 不做天花的範圍、every 每幾排一道燈、bay 洗牆燈間距 (與牆面跨距相同)
+  tiles(K, data, { size: w, t, gap, edge, half, back, drop, omit = [], cut = [], every, pot: can, bar, bay }) {
+    const L = ceilLine(data), z = (y) => lerpAt(L, y) - drop, F = data.front, p = w + gap, nx = Math.floor((2 * (half - edge[0]) - gap) / p), Y0 = F + edge[1] + gap, ny = Math.floor((back - edge[0] - Y0) / p + 1e-6);
+    const X = Array.from({ length: nx }, (_, i) => (i - (nx - 1) / 2) * p - w / 2), Y = Array.from({ length: ny }, (_, j) => Y0 + j * p), hit = (R, x0, y0, x1, y1) => R.some((k) => x0 < k[2] && x1 > k[0] && y0 < k[3] && y1 > k[1]);
+    const on = (i, j) => i >= 0 && j >= 0 && i < nx && j < ny && !hit(omit, X[i], Y[j], X[i] + w, Y[j] + w); let count = 0;
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (on(i, j)) { count++; const a = Y[j], za = z(a), zb = z(a + w);
+      K.add('main', new THREE.BoxGeometry(w, t, w).rotateX(Math.atan2(zb - za, w)).translate(X[i] + w / 2, (za + zb) / 2 + t / 2, -(a + w / 2))); }
+    // 收邊:扣掉每片板外擴一個間隔的範圍,剩下的都是平頂
+    const uniq = (l) => [...new Set(l.map((v) => +v.toFixed(4)))].sort((a, b) => a - b), GX = uniq([-half, half, ...X.flatMap((x) => [x - gap, x, x + w, x + w + gap]), ...cut.flatMap((c) => [c[0], c[2]])]);
+    const GY = uniq([F, back, ...Y.flatMap((y) => [y - gap, y, y + w, y + w + gap]), ...cut.flatMap((c) => [c[1], c[3]]), ...L.map((q) => q[0])].filter((y) => y >= F && y <= back));
+    const open = (x, y) => { for (let j = 0; j < ny; j++) if (y > Y[j] - gap && y < Y[j] + w + gap) for (let i = 0; i < nx; i++) if (x > X[i] - gap && x < X[i] + w + gap && on(i, j)) return true; return hit(cut, x, y, x, y); };
+    const quad = (a, b, c, d) => K.tris('border', [a, b, c, a, c, d]), slab = (x0, x1, y0, y1) => { const q = (x, y, h) => V(x, y, z(y) + h);
+      quad(q(x0, y0, 0), q(x0, y1, 0), q(x1, y1, 0), q(x1, y0, 0)); quad(q(x0, y0, t), q(x1, y0, t), q(x1, y1, t), q(x0, y1, t));
+      quad(q(x0, y0, 0), q(x1, y0, 0), q(x1, y0, t), q(x0, y0, t)); quad(q(x1, y1, 0), q(x0, y1, 0), q(x0, y1, t), q(x1, y1, t)); quad(q(x0, y1, 0), q(x0, y0, 0), q(x0, y0, t), q(x0, y1, t)); quad(q(x1, y0, 0), q(x1, y1, 0), q(x1, y1, t), q(x1, y0, t)); };
+    for (let j = 1; j < GY.length; j++) for (let i = 1, s = null; i <= GX.length; i++) { const solid = i < GX.length && !open((GX[i - 1] + GX[i]) / 2, (GY[j - 1] + GY[j]) / 2); if (solid && s === null) s = GX[i - 1]; if (!solid && s !== null) { slab(s, GX[i - 1], GY[j - 1], GY[j]); s = null; } }
+    // 燈具都在間隔裡:線燈與筒燈沿左右方向交錯,對齊板中心
+    for (let j = every - 1; j < ny - 1; j += every) { const y = Y[j] + w + gap / 2, Z = z(y);
+      for (let i = 0; i < nx; i++) { if (!on(i, j) || !on(i, j + 1)) continue; const x = X[i] + w / 2;
+        if (i % 2 === 0) { K.box('light', x - bar / 2, y - 0.025, Z + 0.02, x + bar / 2, y + 0.025, Z + 0.03); K.box('can', x - bar / 2 - 0.01, y - 0.035, Z + 0.03, x + bar / 2 + 0.01, y + 0.035, Z + 0.09); }
+        else { K.add('can', new THREE.CylinderGeometry(can[0], can[0], can[1], 18).translate(x, Z + can[1] / 2, -y)); K.add('light', new THREE.CylinderGeometry(can[0] * 0.72, can[0] * 0.72, 0.006, 18).translate(x, Z - 0.003, -y)); } } }
+    for (const s of joined(walls(data))) { const n = Math.max(1, Math.round(s.L / bay)); for (let i = 0; i < n; i++) { const q = P3(s, (i + 0.5) * s.L / n, 0, 0.38), y = -q.z; if (y > F + 0.2 && s.z1 > 9) K.add('wash', new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).translate(q.x, z(y) + 0.004, q.z)); } } // 收邊裡的洗牆嵌燈
+    K.count = count;
+  },
   // 大廳 B:三列弧形帆板
   sails(K, data, { sag }) { const R = rowsOf(data), X = [-14.15, -5.2, 5.2, 14.15];
     for (const [i, r] of R.entries()) for (let c = 0; c < 3; c++) { const x0 = X[c] + 0.06, x1 = X[c + 1] - 0.06, y0 = r.min[1] + 0.1, y1 = r.max[1] - 0.1, S = r.min[1] > 30 ? sag * 0.6 : sag;
@@ -169,7 +194,8 @@ const CEIL = {
       if (i) K.box('light', x0 + 0.3, r.min[1] - 0.05, r.z0 + 0.06, x1 - 0.3, r.min[1], r.z0 + 0.09); } },
   // 大廳 C / 小廳 B:垂直懸吊的岩棉吸音障板,長邊沿舞台左右方向 (與舞台平行),端部照牆面裁切
   // h 板高、t 板厚、len 板長、pitch 排距、top 板頂高度 (不寫 = 跟著模型的天花高度線)、lamp 每幾排一道線燈、skip 不裝的範圍 [x0, y0, x1, y1]
-  baffles(K, data, { h, t, len, pitch, y0, y1, half, margin, gap, top, lamp, skip = [] }) {
+  baffles(K, data, { h, t, len, pitch, y0: from, y1, half, margin, gap, top, lamp, skip = [] }) {
+    const y0 = Math.max(from, (data.front ?? 0) + 0.02);
     const L = top == null ? ceilLine(data) : [[y0, top], [y1, top]];
     const line = (y) => lerpAt(L, y);
     const span = (y) => { let x = [-half, half]; // 這一排左右牆面之間的範圍
@@ -192,7 +218,7 @@ const CEIL = {
     for (let i = 1; i < S.length; i++) for (const [x0, x1] of [[-6.1, -0.4], [0.4, 6.1]]) K.box('light', x0, S[i].min[1] - 0.02, 4.05, x1, S[i].min[1] - 0.005, 4.075); },
   // 小廳 C:六角吸音雲
   hexes(K, data, { r: R }) { const r = rng(5), dx = R * 1.5, dy = R * Math.sqrt(3);
-    for (let i = -Math.ceil(6.25 / dx); i <= 6.25 / dx + 1; i++) for (let j = 0; j <= 22.8 / dy + 1; j++) { const x = i * dx, y = j * dy + (i & 1) * dy / 2; if (Math.abs(x) > 6.25 - R || y < R || y > 22.8 - R) continue;
+    for (let i = -Math.ceil(6.25 / dx); i <= 6.25 / dx + 1; i++) for (let j = 0; j <= 22.8 / dy + 1; j++) { const x = i * dx, y = j * dy + (i & 1) * dy / 2; if (Math.abs(x) > 6.25 - R || y < R + (data.front ?? 0) || y > 22.8 - R) continue;
       const q = r(), z = 4.0 + 0.035 * r(), hex = (rr, h, zz) => new THREE.CylinderGeometry(rr, rr, h, 6, 1).rotateY(Math.PI / 6 + Math.PI / 3).translate(x, zz + h / 2, -y);
       if (q > 0.86) { K.add('light', hex(R * 0.9, 0.012, z)); K.add('dark', hex(R * 0.96, 0.03, z + 0.012)); } else K.add(q > 0.55 ? 'alt' : q > 0.42 ? 'accent' : 'main', hex(R * 0.96, 0.045, z)); } },
   // 宴會廳 A:保留模型的吸音板,側邊燈槽
@@ -225,7 +251,8 @@ const CEIL = {
       { const x = i * cell / 2, y = j * cell / 2; K.add('light', new THREE.CylinderGeometry(0.045, 0.045, 0.015, 14).translate(x, 3.185, -y)); K.add('accent', new THREE.CylinderGeometry(0.075, 0.075, 0.02, 14, 1, true).translate(x, 3.185, -y)); } } },
 };
 export function buildScheme(kind, def, data, material) {
-  const K = new Kit();
+  const K = new Kit(), Y = data.front;
+  if (kind === 'ceil' && Y) data = { ...data, ceil: data.ceil.filter((c) => c.max[1] > Y + 0.5).map((c) => (c.min[1] >= Y ? c : { ...c, min: [c.min[0], Y, c.min[2]], z0: c.z0 + (c.z1 - c.z0) * (Y - c.min[1]) / (c.max[1] - c.min[1]) })) }; // 舞台範圍不屬於天花方案
   if (kind === 'wall') WALL[def.build](K, walls(data), def, data); else CEIL[def.build](K, data, def);
   const g = K.build(material); g.userData.count = K.count; return g;
 }

@@ -17,6 +17,7 @@ import { setWash, washLevel, washMaterial, addWashCoord, buildWashLamps } from '
 import { RoomProbe, loadBaked, floorAO, vertexAO } from './baked.js';
 import { buildDoors } from './doors.js';
 import { LedScreen } from './screen.js';
+import { buildStage } from './stage.js';
 import { findEdges, buildNosing } from './nosing.js';
 
 const $ = (s) => document.querySelector(s), V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
@@ -75,6 +76,7 @@ function material(def, pattern) {
     if (def.o) { m.transparent = true; m.opacity = def.o; m.depthWrite = false; }
     if (def.s) { const k = `${def.s}|${def.size}|${def.k}`; texDefs[k] = { file: def.s, size: def.size, color: def.k ?? 0.85, bump: 0.8, rough: 0.8 }; surface(m, k, pattern && carpet(pattern)); }
   }
+  if (def.clip) { m.clippingPlanes = [new THREE.Plane(new THREE.Vector3(0, 0, -1), -def.clip)]; renderer.localClippingEnabled = true; } // 只畫 y > clip 的部分 (模型天花不伸進舞台)
   matCache.set(key, m); return m;
 }
 // 門板兩端的鋁製封邊,讓每片的分縫看得出來 (模型的門板是素面方塊)
@@ -100,7 +102,7 @@ async function loadSpace(key) {
   const C = CONFIG.spaces[key];
   const [gltf, data] = await Promise.all([loader.loadAsync(`./model/${key}.glb`), fetch(`./model/${key}.json`).then((r) => { if (!r.ok) throw new Error(`${key}.json ${r.status}`); return r.json(); })]);
   const seatAO = await loadBaked(key);
-  const S = { key, C, data: { ...data, zones: C.zones, columns: C.columnRects }, root: new THREE.Group(), floors: [], seats: [], ceil: [], top: [], pick: {}, built: {}, parts: [] };
+  const S = { key, C, data: { ...data, front: C.stage?.front, zones: C.zones, columns: C.columnRects }, root: new THREE.Group(), floors: [], seats: [], ceil: [], top: [], pick: {}, built: {}, parts: [] };
   const inst = new Map(), panels = { A: [], B: [] }, names = gltf.parser.json.nodes.map((n) => n.name);
   gltf.scene.updateMatrixWorld(true);
   for (const node of [...gltf.scene.children]) {
@@ -109,7 +111,7 @@ async function loadSpace(key) {
     if (name.startsWith('inst:')) { for (const m of meshes) { const id = m.geometry.uuid; if (!inst.has(id)) inst.set(id, { m, M: [] }); inst.get(id).M.push(node.matrixWorld.clone()); } continue; }
     for (const m of meshes) {
       const src = names && gltf.parser.json.materials[gltf.parser.associations.get(m.material).materials].name;
-      m.userData.src = src; m.userData.model = name; m.material = material({ ...(C.materials?.[src] ?? CONFIG.materials[src] ?? { c: '#888888' }), ...(C.floor.test(name) && { ao: key }) }); m.receiveShadow = true;
+      m.userData.src = src; m.userData.model = name; m.material = material({ ...(C.materials?.[src] ?? CONFIG.materials[src] ?? { c: '#888888' }), ...(C.floor.test(name) && { ao: key }), ...(C.stage && (C.ceilNodes.test(name) || C.hideTop.test(name)) && { clip: C.stage.front }) }); m.receiveShadow = true;
       if (C.wallTint.test(name) && src !== '玻璃') m.userData.role = 'wall';
       if (C.carpet.test(name) && !/踏鼻|階燈/.test(name)) m.userData.role = 'carpet3';
       if (C.doorLeaf?.test(name)) m.userData.role = 'door';
@@ -145,6 +147,10 @@ async function loadSpace(key) {
     const rail = (x, s) => ({ a: [x, 4.9], b: [x, 26.2], nrm: [s, 0], z1: 3.1 });
     const g = buildWashLamps(S.data.faces, { ...C.wash, rails: [rail(-14.47, -1), rail(-14.35, 1), rail(14.35, -1), rail(14.47, 1)] }, C.columnRects ?? [], { rim: material({ c: '#d9d3c8', r: 0.6 }), light: material(C.wash.light) }); S.root.add(g); S.top.push(g);
   }
+  if (C.stage) { // 舞台天花與布簾 (web/stage.js):不屬於任何天花方案;模型原本伸進舞台的天花在隔間處切齊
+    const g = buildStage(C.stage, material);
+    S.root.add(g.fixed, g.top); S.stage = g; S.top.push(g.top);
+  }
   if (C.partition) S.parts = [new Partition('A', 1, panels.A, addDoor(S, 1)), new Partition('B', -1, panels.B, addDoor(S, -1))];
   return (spaces[key] = S);
 }
@@ -157,7 +163,7 @@ function pick(kind, k) {
   else {
     const ww = kind === 'wall' && S.C.wash, W = (d, v = true) => (ww && !d.e && !d.m ? { ...d, wash: v } : d); // 洗牆燈照得到的牆面材質
     if (!S.built[kind + k]) { S.root.add((S.built[kind + k] = buildScheme(kind, def, S.data, (n) => material(W(def[n], 'attr'), def[n].pattern)))); if (ww) addWashCoord(S.built[kind + k], S.data.faces); }
-    if (def.tint) setRole(kind, material(W(def.tint)));
+    if (def.tint) setRole(kind, material({ ...W(def.tint), ...(kind === 'ceil' && S.C.stage && { clip: S.C.stage.front }) }));
     if (kind === 'ceil') showCeil($('#showCeil').checked);
     else { for (const [i, g] of Object.entries(S.built)) if (i.startsWith('wall')) g.visible = i === kind + k; S.root.traverse((o) => { if (o.userData.role === 'col') o.material = def.column ? material(def.column) : o.userData.tinted && def.tint ? material(def.tint) : o.userData.base; }); if (C_DOOR(S.C)) setRole('door', material(def.door ?? (def.main ? { ...def.main, vc: undefined } : def.tint))); if (S.pil) S.pil.visible = !!def.keepPilaster; if (def.screen) setRole('screen', material(W(def.screen))); }
   }

@@ -1,0 +1,36 @@
+// 舞台模型:倒吊輕隔間、舞台天花、布幕、三層布簾、桁架。獨立於天花方案之外,切換方案時不會變動。
+// 尺寸依 CAD 立面圖 (中榮演講廳1125.dwg),布簾樣式依 3D 示意圖。座標為 SketchUp 的 (x, y, z) 公尺。
+import * as THREE from 'three';
+import { Kit } from './schemes.js';
+
+// 打褶的布:沿 x 方向波浪起伏,上緣收緊、下緣略開。[x0, x1, y, 下緣, 上緣, 摺深]
+function drape([x0, x1, y, z0, z1, amp], pleat, rand) {
+  const X = [], p = [], ix = [], Z = [0, 0.04, 0.3, 0.6, 0.9, 1];
+  for (let x = x0; x < x1;) { const w = pleat * (0.8 + 0.4 * rand()), d = 0.75 + 0.4 * rand(); for (let i = 0; i < 10 && x + w * i / 10 <= x1; i++) X.push([x + w * i / 10, -d * Math.cos(2 * Math.PI * i / 10)]); x += w; }
+  X.push([x1, -1]); const n = X.length;
+  for (const t of Z) for (const [x, d] of X) p.push(x, z0 + (z1 - z0) * t, -(y + amp * (1 - 0.3 * t) * d));
+  for (let j = 0; j < Z.length - 1; j++) for (let i = 0; i < n - 1; i++) { const a = j * n + i, c = a + n; ix.push(a + 1, a, c, a + 1, c, c + 1); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setIndex(ix); g.computeVertexNormals(); return g;
+}
+
+// 傳回 { fixed: 布幕與布簾、top: 天花部分 (跟著「顯示天花」開關) }
+export function buildStage(C, material) {
+  const F = new Kit(), T = new Kit(), { part: P, shell: S } = C; let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  // 倒吊輕隔間:分片留縫,面材跟著牆面方案
+  const n = Math.max(1, Math.round(2 * P.x / P.panel)), w = 2 * P.x / n; for (let i = 0; i < n; i++) T.box('part', -P.x + i * w + 0.003, P.y[0], P.z[0], -P.x + (i + 1) * w - 0.003, P.y[1], P.z[1]);
+  for (const b of C.returns ?? []) T.box('part', ...b);
+  for (const b of C.slabs) T.box('ceil', ...b);
+  // 隔間後方沒有天花:深色噴漆的結構空間
+  T.box('dark', -S.x, 0, S.z, S.x, P.y[0], S.z + 0.05); T.box('dark', -S.x, -0.05, S.z0, S.x, 0, S.z);
+  for (const s of [-1, 1]) T.box('dark', Math.min(s * S.x, s * (S.x + 0.05)), 0, S.z0, Math.max(s * S.x, s * (S.x + 0.05)), P.y[0], S.z);
+  // 舞台前天花的燈槽:線燈與筒燈
+  for (const L of C.lamps ?? []) for (let i = 0; i < L.n; i++) { const x = (i - (L.n - 1) / 2) * L.pitch;
+    T.box('can', x - 0.61, L.y - 0.035, L.z - 0.07, x + 0.61, L.y + 0.035, L.z); T.box('light', x - 0.6, L.y - 0.025, L.z - 0.08, x + 0.6, L.y + 0.025, L.z - 0.07); }
+  for (const y of C.truss.y) { const { x, z } = C.truss; for (const d of [0, 0.3]) T.box('metal', -x, y - 0.025, z + d, x, y + 0.025, z + d + 0.05); for (let i = 0; i <= x * 4; i++) T.box('metal', -x + i * 0.5 - 0.012, y - 0.012, z, -x + i * 0.5 + 0.012, y + 0.012, z + 0.3); }
+  if (C.screen) { const [x0, z0, x1, z1] = C.screen.rect, y = C.screen.y; F.box('metal', x0 - 0.08, y - 0.16, z0 - 0.08, x1 + 0.08, y - 0.02, z1 + 0.08); F.box('screen', x0, y - 0.08, z0, x1, y, z1); }
+  for (const d of C.valances) F.add('curtain', drape(d, C.pleat, rand));
+  for (const [a, b, ...r] of C.legs) for (const s of [-1, 1]) F.add('curtain', drape([Math.min(s * a, s * b), Math.max(s * a, s * b), ...r], C.pleat, rand));
+  const out = { fixed: F.build((k) => material(C.mats[k])), top: T.build((k) => material(C.mats[k])) };
+  out.fixed.traverse((o) => { if (o.isMesh && o.userData.mat === 'curtain') o.castShadow = true; }); out.top.traverse((o) => { if (o.isMesh && o.userData.mat === 'part') o.userData.role = 'door'; });
+  out.fixed.name = 'stage_curtain'; out.top.name = 'stage_ceiling'; return out;
+}
