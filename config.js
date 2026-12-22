@@ -136,9 +136,9 @@ export const CONFIG = {
         B: { label: '漂浮天花板', build: 'floating', border: 1.25, cell: [4.3, 3.1], gap: 0.35, z: 3.0, t: 0.1, lamp: [0.05, 3.04], dot: 0.028, main: { c: '#e4dcd0', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, light: { ...WARM, e: 5 }, can: { c: '#2a2522', r: 0.5, m: 0.4 } },
       },
       wall: { // screen = 活動隔屏的表面
-        A: { label: '胡桃木壁板', build: 'panels', w: 1.2, depth: 0.035, tint: { c: '#8a6a52', s: 'walnut', size: 1.2, r: 0.7 }, main: { ...WALNUT, c: '#a5805f' }, accent: BRASS, dark: BLACK, screen: { ...WALNUT, c: '#ad8866' } },
+        A: { label: '米白直紋', build: 'flutes', pitch: 0.12, line: 1.0, tint: { c: '#dcd7cb', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, main: { c: '#e7e2d8', r: 0.75 }, accent: BRASS, screen: { c: '#cbb089', s: 'oak', size: 1.3, r: 0.6 } },
         B: { label: '香檳軟包', build: 'pads', cell: 0.75, depth: 0.05, tint: { c: '#cdbb9d', s: 'linen', size: 0.6, r: 0.95 }, main: { c: '#d3bf9f', s: 'linen', size: 0.45, r: 0.95 }, accent: BRASS, screen: { c: '#c7b18f', s: 'linen', size: 0.45, r: 0.95 } },
-        C: { label: '米白直紋', build: 'flutes', pitch: 0.12, line: 1.0, tint: { c: '#dcd7cb', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, main: { c: '#e7e2d8', r: 0.75 }, accent: BRASS, screen: { c: '#cbb089', s: 'oak', size: 1.3, r: 0.6 } },
+        C: { label: '胡桃木壁板', build: 'panels', w: 1.2, depth: 0.035, tint: { c: '#8a6a52', s: 'walnut', size: 1.2, r: 0.7 }, main: { ...WALNUT, c: '#a5805f' }, accent: BRASS, dark: BLACK, screen: { ...WALNUT, c: '#ad8866' } },
       },
       carpet3: {
         // 型錄 BON-012「1625 Nebula 星云」實品色塊 (tools/bake_carpets.py 產生);size = 整張貼圖鋪幾公尺;
