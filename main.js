@@ -63,7 +63,7 @@ function material(def, pattern) {
   const key = JSON.stringify([def, pattern]);
   if (matCache.has(key)) return matCache.get(key);
   let m;
-  if (def.e) { m = new THREE.MeshBasicMaterial({ color: def.c }); m.userData.glow = new THREE.Color(def.c).multiplyScalar(def.e); glows.add(m); }
+  if (def.e) { m = new THREE.MeshBasicMaterial({ color: def.c }); m.userData.glow = new THREE.Color(def.c).multiplyScalar(def.e); glows.add(m); if (def.vc) m.vertexColors = true; m.side = def.vc ? THREE.DoubleSide : THREE.FrontSide; }
   else if (def.g) { // g = 玻璃厚度 (公尺)、o =「流暢」畫質的不透明度
     m = new THREE.MeshPhysicalMaterial({ color: def.c ?? '#ffffff', roughness: def.r ?? 0, metalness: 0, ior: 1.5, thickness: def.g, attenuationColor: new THREE.Color(def.tint ?? '#ffffff'), attenuationDistance: def.d ?? 1000, envMapIntensity: def.env ?? 1.5, transmission: 1 });
     m.userData.o = def.o ?? 0.15; m.userData.c = def.c ?? '#ffffff'; m.userData.lod = !!def.lod; glasses.add(m); setGlass(m, CONFIG.quality.levels[res.q].glass);
@@ -95,6 +95,12 @@ function addDoor(S, side) {
 }
 
 // ---------- 載入空間 ----------
+// 把方塊類物件超出 y 的前段截掉 (模型裡多出來的部分;模型檔不動)
+function trimFront(m, y) {
+  const g = (m.geometry = m.geometry.clone()), p = g.attributes.position, inv = m.matrixWorld.clone().invert(), v = new THREE.Vector3();
+  for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(m.matrixWorld); if (-v.z < y) { v.z = -y; v.applyMatrix4(inv); p.setXYZ(i, v.x, v.y, v.z); } }
+  p.needsUpdate = true; g.computeBoundingBox(); g.computeBoundingSphere();
+}
 const loader = new GLTFLoader(), spaces = {}, LM = THREE.DefaultLoadingManager;
 let pending = false; LM.onStart = () => (pending = true); LM.onLoad = () => (pending = false);
 async function texturesReady() { for (const t = performance.now(); pending && performance.now() - t < 10000;) await new Promise((r) => setTimeout(r, 50)); } // 最多等 10 秒
@@ -112,6 +118,7 @@ async function loadSpace(key) {
     if (name.startsWith('inst:')) { for (const m of meshes) { const id = m.geometry.uuid; if (!inst.has(id)) inst.set(id, { m, M: [] }); inst.get(id).M.push(node.matrixWorld.clone()); } continue; }
     for (const m of meshes) {
       const src = names && gltf.parser.json.materials[gltf.parser.associations.get(m.material).materials].name;
+      const tr = C.trim?.find((t) => t.name.test(name)); if (tr) trimFront(m, tr.y);
       m.userData.src = src; m.userData.model = name; m.material = material({ ...(C.materials?.[src] ?? CONFIG.materials[src] ?? { c: '#888888' }), ...(C.floor.test(name) && { ao: key }), ...(C.stage && (C.ceilNodes.test(name) || C.hideTop.test(name)) && { clip: C.stage.front }) }); m.receiveShadow = true;
       if (C.wallTint.test(name) && src !== '玻璃') m.userData.role = 'wall';
       if (C.carpet.test(name) && !/踏鼻|階燈/.test(name)) m.userData.role = 'carpet3';

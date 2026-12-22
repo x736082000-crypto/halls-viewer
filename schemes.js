@@ -155,14 +155,28 @@ const WALL = {
 const rowsOf = (data) => { const m = new Map(); for (const c of data.ceil) if (c.n.startsWith('反射板')) m.set(c.min[1], c); return [...m.values()].sort((a, b) => a.min[1] - b.min[1]); };
 const lerpAt = (L, y) => { let i = 1; while (i < L.length - 1 && L[i][0] < y) i++; const [a, za] = L[i - 1], [b, zb] = L[i]; return za + (zb - za) * Math.min(1, Math.max(0, (y - a) / (b - a))); }; // 折線 [[y, 值], ...] 內插
 const ceilLine = (data) => rowsOf(data).flatMap((r) => [[r.min[1], r.z0], [r.max[1], r.z1]]); // 大廳天花底的高度線
+// 牆邊的暗架平頂,內緣藏間接照明。rects = 平頂範圍、edges = 內緣線 [x0, y0, x1, y1, 往內的方向 x, y]、t 板厚、
+// cove = [光帶寬, 高於板底]、bay 洗牆嵌燈間距、cut = 不裝燈的範圍
+function coveRing(K, data, L, z, { rects, edges, t, cove: [cw, ch], bay, cut = [] }) {
+  const cuts = (a, b) => [a, ...L.map((q) => q[0]).filter((y, i, l) => y > a + 0.01 && y < b - 0.01 && l.indexOf(y) === i).sort((p, q) => p - q), b], P = (x, y, h) => V(x, y, z(y) + h);
+  const quad = (m, a, b, c, d) => K.tris(m, [a, b, c, a, c, d]);
+  for (const [x0, y0, x1, y1] of rects) { const Y = cuts(y0, y1);
+    for (let i = 1; i < Y.length; i++) { const a = Y[i - 1], b = Y[i]; quad('border', P(x0, a, 0), P(x0, b, 0), P(x1, b, 0), P(x1, a, 0)); quad('border', P(x0, a, t), P(x1, a, t), P(x1, b, t), P(x0, b, t));
+      for (const x of [x0, x1]) quad('border', P(x, a, 0), P(x, b, 0), P(x, b, t), P(x, a, t)); }
+    for (const y of [y0, y1]) quad('border', P(x0, y, 0), P(x1, y, 0), P(x1, y, t), P(x0, y, t)); }
+  for (const [x0, y0, x1, y1, dx, dy] of edges) { const Y = y1 > y0 ? cuts(y0, y1) : [y0, y1]; // 光帶:靠平頂最亮,往內漸暗
+    for (let i = 1; i < Y.length; i++) K.surf('cove', 8, 1, (u, v) => { const o = cw * u - 0.06; return P((y1 > y0 ? x0 : x0 + (x1 - x0) * v) + dx * o, (y1 > y0 ? Y[i - 1] + (Y[i] - Y[i - 1]) * v : y0) + dy * o, ch); }, false, (u) => Math.exp(-3.2 * u) * (1 - u)); }
+  for (const s of joined(walls(data))) { const n = Math.max(1, Math.round(s.L / bay)); for (let i = 0; i < n; i++) { const q = P3(s, (i + 0.5) * s.L / n, 0, 0.42), y = -q.z; if (y > data.front + 0.3 && s.z1 > 9 && !inRect(cut, q.x, y)) K.add('light', new THREE.CylinderGeometry(0.05, 0.05, 0.02, 14).translate(q.x, z(y) + 0.004, q.z)); } }
+}
 const inRect = (Z, x, y, m = 0) => Z.some(([x0, y0, x1, y1]) => x > x0 + m && x < x1 - m && y > y0 + m && y < y1 - m);
 
 const CEIL = {
   // 大廳 A:矩形漂浮天花。全部同一尺寸的岩棉板,不裁切;每 group 排留一道燈槽,燈具只裝在槽內
   // size = 板 [左右, 前後, 厚]、gap = 板縫 [左右, 前後]、slot = 燈槽寬、drop = 板底低於原天花線、clear = 離側牆、skip = 不裝的範圍、pot = 筒燈 [半徑, 長]、bar = 線燈長
-  islands(K, data, { size: [w, d, t], gap: [gx, gy], group, slot, y0, y1, half, clear, drop, skip: skip0 = [], pot: can, bar }) {
+  islands(K, data, { size: [w, d, t], gap: [gx, gy], group, slot, y0, y1, half, clear, drop, skip: skip0 = [], pot: can, bar, shift = 0, ring }) {
     const skip = [...skip0, [-99, -9, 99, data.front ?? -9]];
-    const L = ceilLine(data), z = (y) => lerpAt(L, y) - drop, G = group * d + (group - 1) * gy, n = Math.floor((y1 - y0 + slot) / (G + slot)), s = (y0 + y1 - n * (G + slot) + slot) / 2;
+    const L = ceilLine(data), z = (y) => lerpAt(L, y) - drop, G = group * d + (group - 1) * gy, n = Math.floor((y1 - y0 + slot) / (G + slot)), s = (y0 + y1 - n * (G + slot) + slot) / 2 + shift;
+    if (ring) coveRing(K, data, L, z, ring);
     const wall = (y) => { let x = half; for (const { a, b, nrm } of data.faces) if (Math.abs(nrm[0]) > 0.5 && y >= Math.min(a[1], b[1]) && y <= Math.max(a[1], b[1])) x = Math.min(x, Math.abs(a[0] + (b[0] - a[0]) * (y - a[1]) / (b[1] - a[1]))); return x - clear; };
     const hit = (x0, a, x1, b) => skip.some((k) => x0 < k[2] && x1 > k[0] && a < k[3] && b > k[1]), m = Math.floor((2 * half + gx) / (w + gx) / 2) * 2, xs = Array.from({ length: m }, (_, i) => (i - (m - 1) / 2) * (w + gx));
     let count = 0;
