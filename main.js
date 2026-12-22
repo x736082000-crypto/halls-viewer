@@ -17,6 +17,7 @@ import { setWash, washLevel, washMaterial, addWashCoord, buildWashLamps } from '
 import { RoomProbe, loadBaked, floorAO, vertexAO } from './baked.js';
 import { buildDoors } from './doors.js';
 import { LedScreen } from './screen.js';
+import { trackKeys } from './keys.js';
 import { buildStage, blackout } from './stage.js';
 import { findEdges, buildNosing } from './nosing.js';
 
@@ -215,7 +216,11 @@ function bakeProbe() {
 // ---------- 視角與操作 ----------
 const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.dampingFactor = 0.12; orbit.maxDistance = 90;
 if (CONFIG.invertX.orbit) { const f = orbit._rotateLeft; orbit._rotateLeft = (a) => f.call(orbit, -a); } // OrbitControls 沒有單獨反轉左右的設定
-const keys = new Set(), joy = { x: 0, y: 0, id: null }, ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
+const keys = trackKeys((e) => { // 傳回 false = 不當成移動鍵
+  if (e.code === 'KeyH') { if (!e.repeat) document.body.classList.toggle('hide'); return false; }
+  if (/SELECT|INPUT/.test(e.target.tagName)) return false;
+  if (/^Arrow|^Key[WASD]$/.test(e.code) && mode === 'orbit') setMode('walk');
+}), joy = { x: 0, y: 0, id: null }, ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
 let mode = 'orbit', fly = null, yaw = 0, pitch = 0, flying = false; // flying = 用 Q / E 調過高度:走動時維持該高度,按 F 才回到地面
 function setMode(m) {
   mode = m; fly = null; flying = false; orbit.enabled = m === 'orbit'; document.body.classList.toggle('walk', m === 'walk'); $('#mOrbit').classList.toggle('on', m === 'orbit'); $('#mWalk').classList.toggle('on', m === 'walk');
@@ -230,6 +235,7 @@ function goView(i, next = 'orbit', instant = false) {
   if (instant) tickCamera(0); // 立刻就位,不等下一格
 }
 function tickCamera(dt) {
+  keys.check();
   if (fly) {
     fly.k = Math.min(1, fly.k + dt / 1.3); const e = fly.k * fly.k * (3 - 2 * fly.k), { t1, next } = fly;
     camera.position.lerpVectors(fly.p0, fly.p1, e); orbit.target.lerpVectors(fly.t0, t1, e); camera.lookAt(orbit.target);
@@ -255,8 +261,6 @@ function tickCamera(dt) {
   el.addEventListener('pointerdown', (e) => { if (fly) setMode('orbit'); if (mode === 'walk' && !d) { d = [e.clientX, e.clientY, e.pointerId]; grab(el, e); } }, true); // 記住是哪一根手指:一手搖桿、一手轉頭
   el.addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d[2]) return; const k = e.pointerType === 'touch' ? 1.5 : 1; yaw += (e.clientX - d[0]) * (CONFIG.invertX.walk ? -0.0035 : 0.0035) * k; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - d[1]) * 0.0035 * k)); d = [e.clientX, e.clientY, d[2]]; });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (d && e.pointerId === d[2]) d = null; });
-  addEventListener('keydown', (e) => { if (e.code === 'KeyH') return document.body.classList.toggle('hide'); if (/SELECT|INPUT/.test(e.target.tagName) || e.ctrlKey) return; if (/^Arrow|^Key[WASD]$/.test(e.code) && mode === 'orbit') setMode('walk'); keys.add(e.code); });
-  addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
   // 觸控:左下搖桿 = W A S D、右下按鍵 = Q / F / E
   const J = $('#joy'), mv = (e) => { const b = J.getBoundingClientRect(), R = 40; let x = e.clientX - b.x - b.width / 2, y = e.clientY - b.y - b.height / 2; const l = Math.max(1, Math.hypot(x, y) / R); x /= l; y /= l; joy.x = x / R; joy.y = y / R; J.firstChild.style.transform = `translate(${x}px,${y}px)`; };
   const end = (e) => { if (e && e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; J.firstChild.style.transform = ''; J.classList.remove('on'); };
