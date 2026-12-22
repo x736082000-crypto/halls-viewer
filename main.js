@@ -167,8 +167,9 @@ function pick(kind, k) {
     if (kind === 'ceil') showCeil($('#showCeil').checked);
     else { for (const [i, g] of Object.entries(S.built)) if (i.startsWith('wall')) g.visible = i === kind + k; S.root.traverse((o) => { if (o.userData.role === 'col') o.material = def.column ? material(def.column) : o.userData.tinted && def.tint ? material(def.tint) : o.userData.base; }); if (C_DOOR(S.C)) setRole('door', material(def.door ?? (def.main ? { ...def.main, vc: undefined } : def.tint))); if (S.pil) S.pil.visible = !!def.keepPilaster; if (def.screen) setRole('screen', material(W(def.screen))); }
   }
-  mark('#' + kind, k); mark('#sets', KINDS.every((x) => S.pick[x] === k) ? k : null); probeDirty = true; setMood(mood); shadowDirty = true; saveHash();
+  mark('#' + kind, k); mark('#sets', [...'ABC'].find((q) => KINDS.every((x) => S.pick[x] === setOf(S.C, q, x))) ?? null); probeDirty = true; setMood(mood); shadowDirty = true; saveHash();
 }
+const setOf = (C, k, kind) => C.sets?.[k]?.[kind] ?? k; // 整套方案 k 在這一項用哪一款
 const C_DOOR = (C) => C.doors || C.doorLeaf; // 有要跟著牆面換材質的門片 (不寫 def.door 時,用牆面的主材質)
 function showCeil(on) {
   $('#showCeil').checked = on; const S = cur, keep = !!S.C.ceil[S.pick.ceil]?.keep;
@@ -183,7 +184,7 @@ function buildLights(L) {
   lights.children.forEach((l) => l.dispose?.()); lights.clear(); const sh = CONFIG.quality.levels[res.q].shadows;
   const add = (p, t, pow, ang, kind, caster) => {
     const s = new THREE.SpotLight(kind === 'stage' ? 0xfff1dd : 0xffe3bf, 0, 0, ang, 0.9, 2); s.position.copy(V(p)); s.target.position.copy(V(t)); s.userData = { pow, kind, caster };
-    if (caster) { s.castShadow = sh; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = 0.03; s.shadow.camera.near = 0.3; }
+    if (caster) { s.castShadow = sh; s.shadow.mapSize.set(2048, 2048); s.shadow.bias = -0.0006; s.shadow.normalBias = L.shadowBias ?? 0.03; s.shadow.camera.near = 0.3; }
     lights.add(s, s.target);
   };
   L.room.forEach((p, i) => add(p, [p[0], p[1] + 0.01, 0], L.power, L.angle, 'room', i < 4));
@@ -273,7 +274,7 @@ const LAYOUTS = [['3', '三廳 (全展開)', 0, 0], ['2A', '收 A:F209+F210', 1,
 function buildPanel(S) {
   const C = S.C; $('#title').textContent = C.label; $('#sub').textContent = C.sub; ['sets', ...KINDS, 'views', 'parts'].forEach((i) => ($('#' + i).innerHTML = ''));
   for (const k of 'ABC') {
-    btn('#sets', k, k, () => KINDS.forEach((x) => pick(x, k)));
+    btn('#sets', k, k, () => KINDS.forEach((x) => pick(x, setOf(C, k, x))));
     for (const x of KINDS) { const b = btn('#' + x, k, `<b>${k}</b>${C[x][k].label}`, () => pick(x, k)); if (x === 'carpet3') { const i = document.createElement('i'); i.style.backgroundImage = `url(${swatch(C[x][k])})`; b.prepend(i); } }
   }
   C.views.forEach((v, i) => btn('#views', i, v.label, () => goView(i)));

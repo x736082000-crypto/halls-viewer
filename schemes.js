@@ -114,6 +114,20 @@ const WALL = {
         if (x1 - x0 > 0.03) K.box(['main', 'main', 'main', 'alt', 'alt', 'accent'][q], x0, 0, y0, x1, depth * (0.55 + 0.45 * ((q * 3) % 4) / 3), y1, w.M);
       } }
   },
+  // 小廳 C:深色沖孔吸音板,上下兩段,四周留實邊;頂部洗牆光;壁掛喇叭
+  // w 板寬、split 上下段分縫高度、depth 板厚、joint 縫寬、rim 沖孔區留邊、y0 沖孔從這裡開始 (舞台內用素板)、top 天花高度、lamp 洗牆燈 [離牆, 半徑]、speakers 喇叭 [[y, z], ...]
+  charcoal(K, W, { w: pw, split, depth: d, joint, rim, y0, top, wash, lamp, speakers }) {
+    for (const w of joined(W)) { const n = Math.max(1, Math.round(w.L / pw)), a = w.L / n, g = joint / 2, zt = Math.min(top, w.z1), nl = Math.max(1, Math.round(w.L / (2 * pw))), lit = w.L > 1 && w.z1 > top - 0.1, side = Math.abs(w.n[0]) > 0.99;
+      const glow = (x, z) => { if (!lit) return 1; const h = Math.max(0, zt - z), c = w.L / nl; let q = 0; for (let i = 0; i < nl; i++) { const s = (x - (i + 0.5) * c) / (0.25 + 0.4 * h); q += Math.exp(-s * s); } return 0.9 + wash * q * Math.exp(-h / 1.3); };
+      const face = (mat, xa, xb, za, zb, e) => K.surf(mat, Math.max(1, Math.ceil((xb - xa) / 0.15)), Math.max(1, Math.ceil((zb - za) / 0.2)), (u, v) => P3(w, xa + (xb - xa) * u, za + (zb - za) * v, e), false, (u, v) => glow(xa + (xb - xa) * u, za + (zb - za) * v));
+      const Z = [w.z0, ...(split > w.z0 + 0.2 && split < w.z1 - 0.2 ? [split] : []), w.z1];
+      for (let i = 0; i < n; i++) for (let j = 1; j < Z.length; j++) { const xa = i * a + g, xb = (i + 1) * a - g, za = Z[j - 1] + g, zb = Z[j] - g, y = w.a[1] + w.t[1] * (xa + xb) / 2;
+        K.box('edge', xa, 0, za, xb, d - 0.002, zb, w.M); face('main', xa, xb, za, zb, d);
+        if (y > y0 && xb - xa > 0.4 && zb - za > 0.4) face('perf', xa + rim, xb - rim, za + rim, zb - rim, d + 0.002); }
+      if (lit) for (let i = 0; i < nl; i++) { const q = P3(w, (i + 0.5) * w.L / nl, zt - 0.012, lamp[0]); if (-q.z > y0) K.add('light', new THREE.CylinderGeometry(lamp[1], lamp[1], 0.016, 14).translate(q.x, q.y, q.z)); }
+      if (side) for (const [y, z] of speakers) { const x = (y - w.a[1]) * w.t[1]; if (x < 0.2 || x > w.L - 0.2 || z > w.z1 || z - 0.25 < w.z0) continue; K.box('speaker', x - 0.03, d, z - 0.05, x + 0.03, d + 0.1, z + 0.05, w.M);
+        K.add('speaker', new THREE.BoxGeometry(0.24, 0.42, 0.2).rotateX(0.14).translate(x, z, d + 0.2).applyMatrix4(w.M)); K.add('grille', new THREE.BoxGeometry(0.2, 0.38, 0.006).translate(0, 0, 0.103).rotateX(0.14).translate(x, z, d + 0.2).applyMatrix4(w.M)); } }
+  },
   // 木皮壁板,板縫嵌金屬條,底部深色踢腳
   panels(K, W, { w: pw, depth }) {
     for (const w of W) { const n = Math.max(1, Math.round(w.L / pw)), a = w.L / n, low = w.z0 < 0.05, y0 = low ? 0.12 : w.z0;
@@ -216,7 +230,12 @@ const CEIL = {
   // 小廳 A:保留模型的橫向吸音板,板縫加線燈
   strips(K, data) { const S = data.ceil.filter((c) => c.n === '吸音板').sort((a, b) => a.min[1] - b.min[1]);
     for (let i = 1; i < S.length; i++) for (const [x0, x1] of [[-6.1, -0.4], [0.4, 6.1]]) K.box('light', x0, S[i].min[1] - 0.02, 4.05, x1, S[i].min[1] - 0.005, 4.075); },
-  // 小廳 C:六角吸音雲
+  // 小廳 C:橫向整片平頂 + 黑色燈槽。n 平頂片數、slot 槽寬、z 板底、t 板厚、back 槽底高、pot 筒燈半徑、xs 成對筒燈的左右位置、dots 平頂嵌燈的左右位置
+  bays(K, data, { n, slot, half, y1, z, t, back, pot: r, xs, dots }) { const y0 = data.front ?? 0, d = (y1 - y0 - (n - 1) * slot) / n, disc = (m, x, y, q, a, b) => K.add(m, new THREE.CylinderGeometry(q, q, b - a, 18).translate(x, (a + b) / 2, -y));
+    for (let j = 0; j < n; j++) { const a = y0 + j * (d + slot); K.box('main', -half, a, z, half, a + d, z + t); for (const x of dots) disc('light', x, a + d / 2, 0.035, z - 0.004, z + 0.002);
+      if (j === n - 1) break; const y = a + d + slot / 2; K.box('dark', -half, a + d, back - 0.004, half, a + d + slot, back); for (const e of [a + d, a + d + slot - 0.004]) K.box('dark', -half, e, z + 0.001, half, e + 0.004, back - 0.004);
+      for (const x of xs) for (const s of [-0.085, 0.085]) { disc('can', x + s, y, r, z + 0.012, back - 0.004); disc('light', x + s, y, r * 0.75, z + 0.008, z + 0.012); } } },
+  // 小廳 (停用):六角吸音雲
   hexes(K, data, { r: R }) { const r = rng(5), dx = R * 1.5, dy = R * Math.sqrt(3);
     for (let i = -Math.ceil(6.25 / dx); i <= 6.25 / dx + 1; i++) for (let j = 0; j <= 22.8 / dy + 1; j++) { const x = i * dx, y = j * dy + (i & 1) * dy / 2; if (Math.abs(x) > 6.25 - R || y < R + (data.front ?? 0) || y > 22.8 - R) continue;
       const q = r(), z = 4.0 + 0.035 * r(), hex = (rr, h, zz) => new THREE.CylinderGeometry(rr, rr, h, 6, 1).rotateY(Math.PI / 6 + Math.PI / 3).translate(x, zz + h / 2, -y);

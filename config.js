@@ -2,6 +2,7 @@
 // 材質寫法:c = 顏色、s = 紋理 (web/tex 的檔名)、size = 一張紋理鋪幾公尺、r = 粗糙度、m = 金屬度、e = 發光強度、k = 紋理深淺 (0 = 純色)
 const OAK = { c: '#b09674', s: 'oak', size: 1.3, r: 0.6 }, WALNUT = { c: '#6b4630', s: 'walnut', size: 1.2, r: 0.55 }, BRASS = { c: '#b08a4e', s: 'brushed', size: 0.5, r: 0.35, m: 0.9 };
 const VENEER = { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }; // 大廳 A 牆面木皮
+const CHAR = { c: '#423f3e', s: 'acoustic', size: 0.8, r: 0.9, k: 0.35 }; // 小廳 C 牆面
 const WHITE = { c: '#e6e2da', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, BLACK = { c: '#17181b', r: 0.95 }, WARM = { c: '#ffc98a', e: 3.2 }, COOL = { c: '#dfe9ff', e: 3 };
 
 // 演藝廳舞台:亂尺木條地板,每條寬 120 mm、長 600-1800 mm,木紋沿舞台左右方向 (tools/bake_planks.py 產生,整張 4.8 m)
@@ -81,6 +82,7 @@ export const CONFIG = {
       stage: { front: 4.95, part: { x: 4.75, y: [4.85, 4.95], z: [3.9, 5.6], panel: 1.2 }, returns: [[-4.75, 3.9, 3.9, -4.65, 4.85, 5.6], [4.65, 3.9, 3.9, 4.75, 4.85, 5.6]], shell: { x: 4.75, z0: 3.95, z: 5.55 }, slabs: [[-6.25, 3.9, 4, -4.75, 4.95, 4.04], [4.75, 3.9, 4, 6.25, 4.95, 4.04]],
         truss: { x: 3, z: 4.7, y: [1.4, 3.2, 4.1] }, pleat: 0.14, mats: STAGE_MATS,
         valances: [[-4.62, 4.62, 4.74, 3.5, 4.5, 0.04], [-4.05, 4.05, 2.5, 3.6, 4.5, 0.04], [-3.45, 3.45, 0.5, 3.77, 4.5, 0.035]], legs: [[4.15, 4.6, 4.64, 0.315, 4.45, 0.045], [3.5, 4, 2.4, 0.315, 4.45, 0.045], [2.95, 3.42, 0.4, 0.315, 4.45, 0.045]] },
+      sets: { C: { carpet3: 'A' } }, // 整套 C 搭配墨藍灰地毯 (最接近示意圖);地毯三色仍可單獨選
       doorLeaf: /\/AL$|\/隔音門$|\/FD17_橫拉門$|\/後門$/, // 跟著牆面方案換材質的門扇
       doors: { seams: [{ axis: 'x', at: -6.3, u: 6.1, z: [0, 2.2], side: 1 }, { axis: 'x', at: 6.3, u: 6.75, z: [0, 2.2], side: -1 }] }, // 雙開門中縫
       hide: /階燈/, // 模型裡有、但網頁不顯示的物件:踏步立面的階燈
@@ -89,20 +91,23 @@ export const CONFIG = {
       carpet: /^_01_|^_04_.*階地/, wallTint: /^_0(2|2B|3|5)_.*\/.*(牆|壁|過梁|門楣|窗)/, ceilNodes: /^_06_.*(吸音板|嵌燈)/, hideTop: /^_06_/, pilaster: /分縫/, columns: /^_05_.*窗上/, screen: /LED/,
       // LED 幕:rect = 畫面範圍 [x0, z0, x1, z1]、glow = 發光強度;要播自己的影片時填 video: './media/檔名.mp4' (H.264,建議 1920 x 1080 以內)
       led: { rect: [-2.88, 0.55, 2.88, 3.75], glow: 1.5, video: null },
-      lights: { amb: 1.05, room: [[-3, 7, 8], [3, 7, 8], [-3, 16, 8.5], [3, 16, 8.5]], power: 270, angle: 1.0, stage: [[-3, 9, 7, -1, 2], [3, 9, 7, 1, 2]], stagePower: 200, screen: { p: [0, 0.15, 2.3], t: [0, 7, 0.4], power: 90, angle: 1.35 } },
+      lights: { shadowBias: 0.008, amb: 1.05, room: [[-3, 7, 8], [3, 7, 8], [-3, 16, 8.5], [3, 16, 8.5]], power: 270, angle: 1.0, stage: [[-3, 9, 7, -1, 2], [3, 9, 7, 1, 2]], stagePower: 200, screen: { p: [0, 0.15, 2.3], t: [0, 7, 0.4], power: 90, angle: 1.35 } },
       views: [{ label: '觀眾席', p: [0, 18.3, 2.7], t: [0, 1, 1.9] }, { label: '入口', p: [5.2, 7.4, 1.6], t: [-4, 1, 2] }, { label: '舞台看觀眾席', p: [0, 1.6, 1.9], t: [0, 17, 1.8] }, { label: '側牆立面', p: [4.6, 6, 1.6], t: [-6.2, 12, 2.1] }, { label: '天花', p: [0, 18.6, 2.4], t: [0, 9, 3.7] }, { label: '俯瞰', p: [0, 28, 13], t: [0, 12.5, 0], top: true }],
       ceil: {
         A: { label: '橫向吸音板', build: 'strips', keep: true, tint: WHITE, light: WARM },
         // 300 高:淨高只有 4.0 m,且板底要高於 LED 幕頂 3.75 m。skip = 後方兩樘門 (高 3.88 m) 的門扇範圍
         B: { ...BAFFLE, label: '岩棉障板', h: 0.3, pitch: 0.3, y0: 0.45, y1: 22.75, half: 6.24, margin: 0.2, gap: 0.01, top: 4.065, lamp: 6, skip: [[-5.7, 21.5, -4.2, 23], [4.2, 21.5, 5.7, 23]] },
-        C: { label: '六角吸音雲', build: 'hexes', r: 0.72, main: { c: '#c9ced6', s: 'acoustic', size: 0.8, r: 0.95 }, alt: { c: '#7f90ab', s: 'acoustic', size: 0.8, r: 0.95 }, accent: { c: '#3c5179', s: 'acoustic', size: 0.8, r: 0.95 }, dark: BLACK, light: { ...COOL, e: 2.2 } },
+        // 依示意圖:白色橫向平頂 7 片、250 mm 黑色燈槽,槽內成對筒燈
+        C: { label: '平頂黑燈槽', build: 'bays', n: 7, slot: 0.25, half: 6.25, y1: 22.8, z: 4, t: 0.06, back: 4.078, pot: 0.05, xs: [-4.8, -2.4, 0, 2.4, 4.8], dots: [-3.6, 0, 3.6], main: { c: '#dcd8d0', s: 'smooth', size: 1.6, r: 0.92, k: 0.1 }, dark: { c: '#08090a', r: 1 }, can: { c: '#141416', r: 0.5, m: 0.4 }, light: { c: '#ffe0b8', e: 6 } },
       },
       wall: {
         A: { label: '分縫布面', build: 'none', keepPilaster: true, tint: { c: '#8b8f98', s: 'linen', size: 0.6, r: 0.95 } },
         // 與大廳 A 同款。座椅離牆只有 150 mm,所以凸出不超過 90 mm;沖孔帶只到座位中段 (約 y = 15 m),下緣高於椅背並順坡升高。孔徑約 40、孔距 80 mm
         B: { label: '木皮沖孔板', build: 'veneer', bay: 2.6, split: 0.88, d0: 0.03, d1: 0.09, reveal: 0.04, seam: 0.008, wash: 1.1, top: 4, lamp: [0.15, 0.03], band: { y0: 3.9, y1: 15, lo: [[3.9, 1.4], [9.5, 1.4], [15.5, 2.25]], h: 1.1, rim: 0.06 },
           tint: { c: '#2a1e15', r: 0.95 }, column: VENEER, main: { ...VENEER, vc: true }, perf: { ...VENEER, vc: true, pattern: { type: 'holes', colors: ['#ffffff', '#1c130c'], size: 0.64 } }, light: { ...WARM, e: 5 } },
-        C: { label: '錯縫拼色', build: 'bricks', w: 1.5, h: 0.5, depth: 0.05, tint: BLACK, main: { c: '#c4c0b7', s: 'acoustic', size: 0.8, r: 0.95 }, alt: { c: '#6f83a5', s: 'acoustic', size: 0.8, r: 0.95 }, accent: { c: '#b4824f', s: 'acoustic', size: 0.8, r: 0.95 } },
+        // 依示意圖:炭黑沖孔吸音板,分縫高度 2.44 m (CAD);孔距 50 mm;喇叭數量與位置為示意
+        C: { label: '炭黑沖孔板', build: 'charcoal', w: 1.2, split: 2.44, depth: 0.045, joint: 0.012, rim: 0.05, y0: 4, top: 4, wash: 1.5, lamp: [0.3, 0.03], speakers: [[8.2, 3.15], [13, 3.3], [17.8, 3.45]], tint: { c: '#0e0e0f', r: 1 }, column: CHAR, door: { ...CHAR, c: '#2f2d2c' }, edge: CHAR,
+          main: { ...CHAR, vc: true }, perf: { ...CHAR, vc: true, pattern: { type: 'holes', colors: ['#ffffff', '#0a0a0a'], size: 0.4 } }, speaker: { c: '#0f1011', r: 0.6 }, grille: { c: '#1a1b1d', r: 0.9 }, light: { c: '#ffe0b8', e: 6 } },
       },
       carpet3: {
         // 型錄 BON-014「1629 Ink 墨韵」(欄位說明見宴會廳地毯)
