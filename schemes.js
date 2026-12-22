@@ -243,7 +243,7 @@ const CEIL = {
   },
   // 小廳 A:保留模型的橫向吸音板,板縫加線燈
   strips(K, data) { const S = data.ceil.filter((c) => c.n === '吸音板').sort((a, b) => a.min[1] - b.min[1]);
-    for (let i = 1; i < S.length; i++) for (const [x0, x1] of [[-6.1, -0.4], [0.4, 6.1]]) K.box('light', x0, S[i].min[1] - 0.02, 4.05, x1, S[i].min[1] - 0.005, 4.075); },
+    for (let i = 1; i < S.length; i++) K.box('light', -6.1, S[i].min[1] - 0.02, 4.05, 6.1, S[i].min[1] - 0.005, 4.075); },
   // 小廳 C:橫向整片平頂 + 黑色燈槽。n 平頂片數、slot 槽寬、z 板底、t 板厚、back 槽底高、pot 筒燈半徑、xs 成對筒燈的左右位置、dots 平頂嵌燈的左右位置
   bays(K, data, { n, slot, half, y1, z, t, back, pot: r, xs, dots }) { const y0 = data.front ?? 0, d = (y1 - y0 - (n - 1) * slot) / n, disc = (m, x, y, q, a, b) => K.add(m, new THREE.CylinderGeometry(q, q, b - a, 18).translate(x, (a + b) / 2, -y));
     for (let j = 0; j < n; j++) { const a = y0 + j * (d + slot); K.box('main', -half, a, z, half, a + d, z + t); for (const x of dots) disc('light', x, a + d / 2, 0.035, z - 0.004, z + 0.002);
