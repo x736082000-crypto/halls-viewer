@@ -12,7 +12,7 @@ const STAGE = { 舞台: { c: '#8d6f55', s: 'planks', size: 4.8, r: 0.62 } };
 const BAFFLE = { build: 'baffles', t: 0.05, len: 1.2, main: { c: '#d3d1cb', s: 'smooth', size: 1.6, r: 0.95, k: 0.15, vc: true }, back: { c: '#5c5c5a', r: 0.95 }, light: WARM };
 
 // 舞台材質:隔間 (part) 之後會換成牆面方案的面材
-const STAGE_MATS = { part: { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }, ceil: { ...WHITE, c: '#faf7f0' }, dark: { c: '#121315', r: 1 }, metal: { c: '#26272a', r: 0.6 }, screen: { c: '#b4b4af', r: 0.95 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 }, curtain: { c: '#161b3a', s: 'weave', size: 0.5, r: 0.95, sh: 0.2 } };
+const STAGE_MATS = { part: { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }, ceil: { ...WHITE, c: '#faf7f0' }, dark: { c: '#121315', r: 1 }, metal: { c: '#26272a', r: 0.6 }, screen: { c: '#b4b4af', r: 0.95 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 }, curtain: { c: '#35363a', s: 'weave', size: 0.5, r: 0.95, sh: 0.2 } };
 
 export const CONFIG = {
   // 環境光探針:hemi = 保留多少均勻補光、sat = 反彈光的彩度、carpet = 地毯亮度補償 (對型錄色)、level = 烘焙環境光的強度
