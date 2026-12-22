@@ -47,7 +47,15 @@ export function buildStage(C, material) {
     T.box('can', x - 0.61, L.y - 0.035, L.z - 0.07, x + 0.61, L.y + 0.035, L.z); T.box('light', x - 0.6, L.y - 0.025, L.z - 0.08, x + 0.6, L.y + 0.025, L.z - 0.07); }
   for (const y of C.truss.y) { const { x, z } = C.truss; for (const d of [0, 0.3]) T.box('metal', -x, y - 0.025, z + d, x, y + 0.025, z + d + 0.05); for (let i = 0; i <= x * 4; i++) T.box('metal', -x + i * 0.5 - 0.012, y - 0.012, z, -x + i * 0.5 + 0.012, y + 0.012, z + 0.3); }
   if (C.screen) { const [x0, z0, x1, z1] = C.screen.rect, y = C.screen.y; F.box('metal', x0 - 0.08, y - 0.16, z0 - 0.08, x1 + 0.08, y - 0.02, z1 + 0.08); F.box('screen', x0, y - 0.08, z0, x1, y, z1); }
-  for (const b of C.frame ?? []) F.box('part', ...b); // 布簾框:遮住簾邊,面材跟著牆面方案
+  if (C.frame) { // 布簾框:兩側垂直於舞台斜側牆,上方橫樑相連;面材跟著牆面方案
+    const { walls, at, w: fw, t, z: [z0, zj, zh, zt], drape: [gap, over, top, amp] } = C.frame, E = [];
+    walls.forEach(([ax, ay, bx, by]) => { const L = Math.hypot(bx - ax, by - ay), dx = (bx - ax) / L, dy = (by - ay) / L, s = Math.sign(ax), Z = new THREE.Vector3(dx, 0, -dy), Y = new THREE.Vector3(0, 1, 0), X = new THREE.Vector3().crossVectors(Y, Z);
+      const M = new THREE.Matrix4().makeBasis(X, Y, Z).setPosition(ax + dx * at, 0, -(ay + dy * at)), R = (a, b) => (s < 0 ? [a, b] : [-b, -a]), [x0, x1] = R(-0.03, fw); // 區域座標:x = 離側牆、y = 往舞台後方
+      for (const [a, b] of [[z0, zj - 0.003], [zj + 0.003, zh - 0.003], [zh + 0.003, zt]]) F.box('part', x0, 0, a, x1, t, b, M);
+      const [c0, c1] = R(0.08, fw + over); F.add('curtain', drape([c0, c1, -(t + gap), z0 + 0.015, top, amp], C.pleat, rand).applyMatrix4(M));
+      const f = new THREE.Vector3(s < 0 ? fw : -fw, 0, 0).applyMatrix4(M), k = new THREE.Vector3(s < 0 ? fw : -fw, 0, t).applyMatrix4(M); E.push({ x: (f.x + k.x) / 2, y0: -k.z, y1: -f.z }); });
+    const xm = (E[0].x + E[1].x) / 2; for (const [a, b] of [[E[0].x, xm - 0.003], [xm + 0.003, E[1].x]]) F.box('part', a, E[0].y0, zh + 0.003, b, E[0].y1, zt);
+  }
   for (const d of C.valances ?? []) F.add('curtain', drape(d, C.pleat, rand));
   for (const [a, b, ...r] of C.legs ?? []) for (const s of [-1, 1]) F.add('curtain', drape([Math.min(s * a, s * b), Math.max(s * a, s * b), ...r], C.pleat, rand));
   const out = { fixed: F.build((k) => material(C.mats[k])), top: T.build((k) => material(C.mats[k])) };
