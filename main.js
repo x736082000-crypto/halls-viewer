@@ -134,6 +134,7 @@ async function loadSpace(key) {
     const as = gltf.parser.associations.get(m), geo = C.tableware && src === C.tableware.cloth ? clothGeometry() : m.geometry, av = seatAO(as.meshes, as.primitives ?? 0, m.geometry.attributes.position.count);
     if (av && geo === m.geometry) geo.setAttribute('aAo', av);
     const I = new THREE.InstancedMesh(geo, material({ ...(C.materials?.[src] ?? CONFIG.materials[src] ?? { c: '#888888' }), ...(geo.attributes.aAo && { av: 1 }) }), M.length); M.forEach((x, i) => I.setMatrixAt(i, x));
+    I.userData = { src, av: !!geo.attributes.aAo, base: I.material };
     I.castShadow = I.receiveShadow = true; I.computeBoundingSphere(); S.seats.push(I); S.root.add(I);
     if (C.tableware && src === C.tableware.cloth) for (const t of buildTableware(M, C.tableware.mats, material)) { S.seats.push(t); S.root.add(t); }
   }
@@ -166,6 +167,9 @@ function pick(kind, k) {
     if (def.tint) setRole(kind, material({ ...W(def.tint), ...(kind === 'ceil' && S.C.stage && { clip: S.C.stage.front }) }));
     if (kind === 'ceil') showCeil($('#showCeil').checked);
     else { for (const [i, g] of Object.entries(S.built)) if (i.startsWith('wall')) g.visible = i === kind + k; S.root.traverse((o) => { if (o.userData.role === 'col') o.material = def.column ? material(def.column) : o.userData.tinted && def.tint ? material(def.tint) : o.userData.base; }); if (C_DOOR(S.C)) setRole('door', material(def.door ?? (def.main ? { ...def.main, vc: undefined } : def.tint))); if (S.pil) S.pil.visible = !!def.keepPilaster; if (def.screen) setRole('screen', material(W(def.screen))); }
+  }
+  if (kind === 'wall') { // 牆面方案可以指定座椅布面 (seat) 的顏色;沒寫就用原色
+    for (const I of S.seats) if (I.userData.base) { const c = def.seat?.[I.userData.src]; I.material = c ? material({ ...(S.C.materials?.[I.userData.src] ?? CONFIG.materials[I.userData.src]), c, ...(I.userData.av && { av: 1 }) }) : I.userData.base; }
   }
   mark('#' + kind, k); mark('#sets', [...'ABC'].find((q) => KINDS.every((x) => S.pick[x] === setOf(S.C, q, x))) ?? null); probeDirty = true; setMood(mood); shadowDirty = true; saveHash();
 }

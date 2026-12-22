@@ -28,8 +28,8 @@ export function buildStage(C, material) {
     T.box('can', x - 0.61, L.y - 0.035, L.z - 0.07, x + 0.61, L.y + 0.035, L.z); T.box('light', x - 0.6, L.y - 0.025, L.z - 0.08, x + 0.6, L.y + 0.025, L.z - 0.07); }
   for (const y of C.truss.y) { const { x, z } = C.truss; for (const d of [0, 0.3]) T.box('metal', -x, y - 0.025, z + d, x, y + 0.025, z + d + 0.05); for (let i = 0; i <= x * 4; i++) T.box('metal', -x + i * 0.5 - 0.012, y - 0.012, z, -x + i * 0.5 + 0.012, y + 0.012, z + 0.3); }
   if (C.screen) { const [x0, z0, x1, z1] = C.screen.rect, y = C.screen.y; F.box('metal', x0 - 0.08, y - 0.16, z0 - 0.08, x1 + 0.08, y - 0.02, z1 + 0.08); F.box('screen', x0, y - 0.08, z0, x1, y, z1); }
-  for (const d of C.valances) F.add('curtain', drape(d, C.pleat, rand));
-  for (const [a, b, ...r] of C.legs) for (const s of [-1, 1]) F.add('curtain', drape([Math.min(s * a, s * b), Math.max(s * a, s * b), ...r], C.pleat, rand));
+  for (const d of C.valances ?? []) F.add('curtain', drape(d, C.pleat, rand));
+  for (const [a, b, ...r] of C.legs ?? []) for (const s of [-1, 1]) F.add('curtain', drape([Math.min(s * a, s * b), Math.max(s * a, s * b), ...r], C.pleat, rand));
   const out = { fixed: F.build((k) => material(C.mats[k])), top: T.build((k) => material(C.mats[k])) };
   out.fixed.traverse((o) => { if (o.isMesh && o.userData.mat === 'curtain') o.castShadow = true; }); out.top.traverse((o) => { if (o.isMesh && o.userData.mat === 'part') o.userData.role = 'door'; });
   out.fixed.name = 'stage_curtain'; out.top.name = 'stage_ceiling'; return out;

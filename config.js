@@ -12,7 +12,7 @@ const STAGE = { 舞台: { c: '#8d6f55', s: 'planks', size: 4.8, r: 0.62 } };
 const BAFFLE = { build: 'baffles', t: 0.05, len: 1.2, main: { c: '#d3d1cb', s: 'smooth', size: 1.6, r: 0.95, k: 0.15, vc: true }, back: { c: '#5c5c5a', r: 0.95 }, light: WARM };
 
 // 舞台材質:隔間 (part) 之後會換成牆面方案的面材
-const STAGE_MATS = { part: { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }, ceil: { ...WHITE, c: '#faf7f0' }, dark: { c: '#121315', r: 1 }, metal: { c: '#26272a', r: 0.6 }, screen: { c: '#b4b4af', r: 0.95 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 }, curtain: { c: '#8a1a20', s: 'weave', size: 0.5, r: 0.95, sh: 0.2 } };
+const STAGE_MATS = { part: { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }, ceil: { ...WHITE, c: '#faf7f0' }, dark: { c: '#121315', r: 1 }, metal: { c: '#26272a', r: 0.6 }, screen: { c: '#b4b4af', r: 0.95 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 }, curtain: { c: '#161b3a', s: 'weave', size: 0.5, r: 0.95, sh: 0.2 } };
 
 export const CONFIG = {
   // 環境光探針:hemi = 保留多少均勻補光、sat = 反彈光的彩度、carpet = 地毯亮度補償 (對型錄色)、level = 烘焙環境光的強度
@@ -52,9 +52,9 @@ export const CONFIG = {
       lights: { amb: 1.4, room: [[-7, 17, 6.6], [7, 17, 6.6], [-7, 27, 6.8], [7, 27, 6.8], [-7, 37, 8.8], [7, 37, 8.8]], power: 270, angle: 1.15, stage: [[-6, 13, 7, -2, 4], [6, 13, 7, 2, 4], [0, 14, 7, 0, 3]], stageAngle: 0.8, stagePower: 380 },
       views: [{ label: '觀眾席', p: [0, 26.6, 4.75], t: [0, 2, 3.4] }, { label: '後排', p: [-6.5, 37, 7.6], t: [2, 4, 3.4] }, { label: '舞台看觀眾席', p: [0, 3, 2.1], t: [0, 32, 5] }, { label: '側牆立面', p: [8, 13.2, 1.9], t: [-14.2, 21, 4.6] }, { label: '天花', p: [-6, 26.6, 4.6], t: [2, 12, 7.9] }, { label: '俯瞰', p: [0, 52, 26], t: [0, 24, 1], top: true }],
       ceil: {
-        // 岩棉吸音板 40 mm,唯一規格 1200 x 1200 mm、間隔 300 mm;牆邊是同高程的暗架平頂,寬至少 1000 mm。板底比原天花線低 250 mm,順著原本的坡度。omit = 控制室前的柱子
-        A: { label: '矩形漂浮天花', build: 'tiles', size: 1.2, t: 0.04, gap: 0.3, edge: [1, 0.5], half: 14.2, back: 43.32, drop: 0.25, every: 2, pot: [0.06, 0.2], bar: 1.2, bay: 2.6, omit: [[-6.65, 37.7, -3.7, 43.4], [3.7, 37.7, 6.65, 43.4], [-3.7, 39.2, 3.7, 43.4]], cut: [[-5.3, 40.45, 5.3, 43.32]],
-          main: { c: '#faf7f0', s: 'smooth', size: 1.6, r: 0.95, k: 0.15 }, border: { c: '#faf7f0', s: 'smooth', size: 1.6, r: 0.95, k: 0.15 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 }, wash: { ...WARM, e: 5 } },
+        // ROCKFON 岩棉吸音板 40 mm,全部 2360 x 1160 mm。板縫左右 240、前後 180 mm;每 3 排一道 450 mm 燈槽。板底比原天花線低 250 mm,順著原本的坡度
+        A: { label: '矩形漂浮天花', build: 'islands', size: [2.36, 1.16, 0.04], gap: [0.24, 0.18], group: 3, slot: 0.45, y0: 0.4, y1: 42.9, half: 14.2, clear: 0.5, drop: 0.25, pot: [0.06, 0.2], bar: 1.2, skip: [[-5.3, 40.45, 5.3, 43.4], [-5.4, 38.78, -4.2, 39.8], [4.2, 38.78, 5.4, 39.8], ...[-1, 1].flatMap((s) => [[11, 8.4, 14.3, 8.95], [12.95, 12.2, 14.3, 13.6], [12.95, 21, 14.3, 22.4], [12.95, 29.8, 14.3, 31.2], [12.95, 38.6, 14.3, 40]].map(([a, c, b, d]) => [Math.min(s * a, s * b), c, Math.max(s * a, s * b), d]))],
+          main: { c: '#faf7f0', s: 'smooth', size: 1.6, r: 0.95, k: 0.15 }, can: { c: '#232323', r: 0.5, m: 0.4 }, light: { ...WARM, e: 5 } },
         B: { label: '弧形帆板', build: 'sails', sag: 0.42, main: WHITE, light: WARM },
         // 450 高:燈具在 6.9 m,用 600 會包住燈。skip = 控制室與結構柱
         C: { ...BAFFLE, label: '岩棉障板', h: 0.45, pitch: 0.45, y0: 0.1, y1: 43.2, half: 14.16, margin: 0.35, gap: 0.06, lamp: 6, skip: [[-5.3, 40.4, 5.3, 43.4], ...[-1, 1].flatMap((s) => [[13.85, 12.87], [13.85, 21.67], [13.85, 30.47], [13.9, 39.27], [4.8, 39.27]].map(([x, y]) => [s * x - 0.6, y - 0.55, s * x + 0.6, y + 0.55]))] },
@@ -80,8 +80,7 @@ export const CONFIG = {
     small: {
       // 舞台:CAD 倒吊輕隔間離後牆 4.85 m、寬 9.5 m、下緣 3.90 m,前方天花 4.00 m。LED 幕沿用模型
       stage: { front: 4.95, part: { x: 4.75, y: [4.85, 4.95], z: [3.9, 5.6], panel: 1.2 }, returns: [[-4.75, 3.9, 3.9, -4.65, 4.85, 5.6], [4.65, 3.9, 3.9, 4.75, 4.85, 5.6]], shell: { x: 4.75, z0: 3.95, z: 5.55 }, slabs: [[-6.25, 3.9, 4, -4.75, 4.95, 4.04], [4.75, 3.9, 4, 6.25, 4.95, 4.04]],
-        truss: { x: 3, z: 4.7, y: [1.4, 3.2, 4.1] }, pleat: 0.14, mats: STAGE_MATS,
-        valances: [[-4.62, 4.62, 4.74, 3.5, 4.5, 0.04], [-4.05, 4.05, 2.5, 3.6, 4.5, 0.04], [-3.45, 3.45, 0.5, 3.77, 4.5, 0.035]], legs: [[4.15, 4.6, 4.64, 0.315, 4.45, 0.045], [3.5, 4, 2.4, 0.315, 4.45, 0.045], [2.95, 3.42, 0.4, 0.315, 4.45, 0.045]] },
+        truss: { x: 3, z: 4.7, y: [1.4, 3.2, 4.1] }, mats: STAGE_MATS }, // 小廳不掛布簾 (使用者決定)
       sets: { C: { carpet3: 'A' } }, // 整套 C 搭配墨藍灰地毯 (最接近示意圖);地毯三色仍可單獨選
       doorLeaf: /\/AL$|\/隔音門$|\/FD17_橫拉門$|\/後門$/, // 跟著牆面方案換材質的門扇
       doors: { seams: [{ axis: 'x', at: -6.3, u: 6.1, z: [0, 2.2], side: 1 }, { axis: 'x', at: 6.3, u: 6.75, z: [0, 2.2], side: -1 }] }, // 雙開門中縫
@@ -106,7 +105,7 @@ export const CONFIG = {
         B: { label: '木皮沖孔板', build: 'veneer', bay: 2.6, split: 0.88, d0: 0.03, d1: 0.09, reveal: 0.04, seam: 0.008, wash: 1.1, top: 4, lamp: [0.15, 0.03], band: { y0: 3.9, y1: 15, lo: [[3.9, 1.4], [9.5, 1.4], [15.5, 2.25]], h: 1.1, rim: 0.06 },
           tint: { c: '#2a1e15', r: 0.95 }, column: VENEER, main: { ...VENEER, vc: true }, perf: { ...VENEER, vc: true, pattern: { type: 'holes', colors: ['#ffffff', '#1c130c'], size: 0.64 } }, light: { ...WARM, e: 5 } },
         // 依示意圖:炭黑沖孔吸音板,分縫高度 2.44 m (CAD);孔距 50 mm;喇叭數量與位置為示意
-        C: { label: '炭黑沖孔板', build: 'charcoal', w: 1.2, split: 2.44, depth: 0.045, joint: 0.012, rim: 0.05, y0: 4, top: 4, wash: 1.5, lamp: [0.3, 0.03], speakers: [[8.2, 3.15], [13, 3.3], [17.8, 3.45]], tint: { c: '#0e0e0f', r: 1 }, column: CHAR, door: { ...CHAR, c: '#2f2d2c' }, edge: CHAR,
+        C: { label: '炭黑沖孔板', build: 'charcoal', seat: { 寶藍布: '#1b2740', 藍色座面: '#212f4c' }, w: 1.2, split: 2.44, depth: 0.045, joint: 0.012, rim: 0.05, y0: 4, top: 4, wash: 1.5, lamp: [0.3, 0.03], speakers: [[8.2, 3.15], [13, 3.3], [17.8, 3.45]], tint: { c: '#0e0e0f', r: 1 }, column: CHAR, door: { ...CHAR, c: '#2f2d2c' }, edge: CHAR,
           main: { ...CHAR, vc: true }, perf: { ...CHAR, vc: true, pattern: { type: 'holes', colors: ['#ffffff', '#0a0a0a'], size: 0.4 } }, speaker: { c: '#0f1011', r: 0.6 }, grille: { c: '#1a1b1d', r: 0.9 }, light: { c: '#ffe0b8', e: 6 } },
       },
       carpet3: {
