@@ -20,6 +20,7 @@ import { LedScreen } from './screen.js';
 import { trackKeys } from './keys.js';
 import { buildStage, blackout } from './stage.js';
 import { findEdges, buildNosing } from './nosing.js';
+import { buildSeats } from './seats.js';
 
 const $ = (s) => document.querySelector(s), V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 const KINDS = ['ceil', 'wall', 'carpet3'];
@@ -144,6 +145,8 @@ async function loadSpace(key) {
     const I = new THREE.InstancedMesh(geo, material({ ...(C.materials?.[src] ?? CONFIG.materials[src] ?? { c: '#888888' }), ...(geo.attributes.aAo && { av: 1 }) }), M.length); M.forEach((x, i) => I.setMatrixAt(i, x));
     I.userData = { src, av: !!geo.attributes.aAo, base: I.material };
     I.castShadow = I.receiveShadow = true; I.computeBoundingSphere(); S.seats.push(I); S.root.add(I);
+    if (C.seat && src === '寶藍布') { geo.computeBoundingBox(); const w = geo.boundingBox.max.x; (S.seatAt ??= []).push(...M.map((x) => ({ M: x, w }))); } // 椅位與半寬,給新座椅用
+    if (C.seat) I.userData.seat = 'A';
     if (C.tableware && src === C.tableware.cloth) for (const t of buildTableware(M, C.tableware.mats, material)) { S.seats.push(t); S.root.add(t); }
   }
   if (C.doors) S.root.add(buildDoors(C.doors, { frame: material({ c: '#1b1c1f', r: 0.5, m: 0.4 }), handle: material({ c: '#8f9296', r: 0.4, m: 0.7 }) }));
@@ -189,7 +192,13 @@ function showCeil(on) {
   S.top.forEach((n) => (n.visible = on)); S.ceil.forEach((n) => (n.visible = on && keep));
   for (const [i, g] of Object.entries(S.built)) if (i.startsWith('ceil')) g.visible = on && i === 'ceil' + S.pick.ceil;
 }
-const showSeats = (on) => { $('#showSeats').checked = on; cur.seats.forEach((s) => (s.visible = on)); shadowDirty = true; };
+const showSeats = (on) => { $('#showSeats').checked = on; cur.seats.forEach((s) => (s.visible = on && (!s.userData.seat || s.userData.seat === cur.pick.seat))); shadowDirty = true; };
+// 座椅款式 (只有演藝廳有):A = 模型原座椅、B = web/seats.js。與「整套方案」無關,切換方案不會改座椅
+function pickSeat(k) {
+  const S = cur, D = S.C.seat; if (!D) return; if (!D[k]) k = 'A'; S.pick.seat = k;
+  if (D[k].mats && !S.seats.some((s) => s.userData.seat === k)) for (const m of buildSeats(S.seatAt, D[k].mats, material)) { S.seats.push(m); S.root.add(m); }
+  showSeats($('#showSeats').checked); mark('#seat', k); probeDirty = true; saveHash();
+}
 
 // ---------- 燈光 ----------
 let screenLight = null;
@@ -288,11 +297,12 @@ function mark(sel, k) { document.querySelectorAll(sel + ' button').forEach((b) =
 const btn = (box, k, html, fn) => { const b = document.createElement('button'); b.dataset.k = k; b.innerHTML = html; b.onclick = fn; $(box).append(b); return b; };
 const LAYOUTS = [['3', '三廳 (全展開)', 0, 0], ['2A', '收 A:F209+F210', 1, 0], ['2B', '收 B:F208+F209', 0, 1], ['1', '一大廳 (全收納)', 1, 1]];
 function buildPanel(S) {
-  const C = S.C; $('#title').textContent = C.label; $('#sub').textContent = C.sub; ['sets', ...KINDS, 'views', 'parts'].forEach((i) => ($('#' + i).innerHTML = ''));
+  const C = S.C; $('#title').textContent = C.label; $('#sub').textContent = C.sub; ['sets', ...KINDS, 'seat', 'views', 'parts'].forEach((i) => ($('#' + i).innerHTML = ''));
   for (const k of 'ABC') {
     btn('#sets', k, k, () => KINDS.forEach((x) => pick(x, setOf(C, k, x))));
     for (const x of KINDS) { if (!C[x][k]) continue; const b = btn('#' + x, k, `<b>${k}</b>${C[x][k].label}`, () => pick(x, k)); if (x === 'carpet3') { const i = document.createElement('i'); i.style.backgroundImage = `url(${swatch(C[x][k])})`; b.prepend(i); } }
   }
+  $('#seatBox').hidden = !C.seat; for (const [k, d] of Object.entries(C.seat ?? {})) btn('#seat', k, `<b>${k}</b>${d.label}`, () => pickSeat(k));
   C.views.forEach((v, i) => btn('#views', i, v.label, () => goView(i)));
   $('#partBox').hidden = !S.parts.length;
   for (const p of S.parts) {
@@ -313,16 +323,16 @@ $('#showCeil').onchange = (e) => showCeil(e.target.checked); $('#showSeats').onc
 $('#mOrbit').onclick = () => setMode('orbit'); $('#mWalk').onclick = () => setMode('walk'); $('#hide').onclick = $('#close').onclick = $('#toggle').onclick = () => document.body.classList.toggle('hide');
 addEventListener('resize', () => { resize(); if (cur) composer.render(); });
 
-// 網址記住目前的空間與方案,可直接分享:#banquet-A-B-C (空間-天花-牆面-地毯)
-function saveHash() { const p = KINDS.map((x) => cur.pick[x]); if (p.every(Boolean)) history.replaceState(null, '', `#${cur.key}-${p.join('-')}`); }
+// 網址記住目前的空間與方案,可直接分享:#banquet-A-B-C (空間-天花-牆面-地毯);演藝廳選座椅 B 時多一段:#main-A-A-A-B
+function saveHash() { const p = KINDS.map((x) => cur.pick[x]); if (p.every(Boolean)) history.replaceState(null, '', `#${cur.key}-${p.join('-')}${cur.C.seat && cur.pick.seat && cur.pick.seat !== 'A' ? '-' + cur.pick.seat : ''}`); }
 async function go(key, picks) {
   const id = ++loadId, L = $('#loading'); L.style.display = ''; L.textContent = `載入${CONFIG.spaces[key].label}…`; await new Promise((r) => setTimeout(r, 30));
   let S; try { S = await loadSpace(key); } catch (e) { console.error(e); L.textContent = '模型載入失敗,請重新整理頁面。'; return; }
   if (id !== loadId) return;
   if (cur) scene.remove(cur.root);
   cur = S; scene.add(S.root); buildPanel(S); buildLights(S.C.lights);
-  const p = picks ?? KINDS.map((x) => S.pick[x] ?? 'A'); KINDS.forEach((x, i) => pick(x, p[i]));
-  showSeats(true); goView(0, 'orbit', true); mark('#tabs', key);
+  const p = picks ?? KINDS.map((x) => S.pick[x] ?? 'A'); const seat = picks?.[3] ?? S.pick.seat ?? 'A'; KINDS.forEach((x, i) => pick(x, p[i]));
+  showSeats(true); pickSeat(seat); goView(0, 'orbit', true); mark('#tabs', key);
   L.textContent = '載入材質中…'; composer.render(); await texturesReady(); if (id !== loadId) return; bakeProbe(); L.style.display = 'none'; // 先算一格觸發貼圖下載,到齊才顯示
 }
 
@@ -348,5 +358,5 @@ function frame(now) {
   }
 }
 setQuality(res.q); requestAnimationFrame(frame);
-{ const h = /^#(\w+)-([ABC])-([ABC])-([ABC])$/.exec(location.hash), ok = h && CONFIG.spaces[h[1]]; go(ok ? h[1] : 'main', ok ? h.slice(2) : undefined); }
+{ const h = /^#(\w+)-([ABC])-([ABC])-([ABC])(?:-([AB]))?$/.exec(location.hash), ok = h && CONFIG.spaces[h[1]]; go(ok ? h[1] : 'main', ok ? h.slice(2) : undefined); }
 window.__app = { scene, camera, renderer, composer, get cur() { return cur; }, goView, pick, go, bakeProbe, get probeL() { return probeL; } }; // 檢查用

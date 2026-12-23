@@ -2,6 +2,8 @@
 // 材質寫法:c = 顏色、s = 紋理 (web/tex 的檔名)、size = 一張紋理鋪幾公尺、r = 粗糙度、m = 金屬度、e = 發光強度、k = 紋理深淺 (0 = 純色)
 const OAK = { c: '#b09674', s: 'oak', size: 1.3, r: 0.6 }, WALNUT = { c: '#6b4630', s: 'walnut', size: 1.2, r: 0.55 }, BRASS = { c: '#b08a4e', s: 'brushed', size: 0.5, r: 0.35, m: 0.9 };
 const VENEER = { c: '#b48d62', s: 'oak', size: 1.5, r: 0.55 }; // 大廳 A 牆面木皮
+// 演藝廳座椅選單。A = 模型原座椅 (布色可由牆面方案的 seat 指定);B = web/seats.js,顏色固定、不跟著牆面方案
+const SEATS = { A: { label: '原座椅' }, B: { label: '橘布木殼椅', mats: { cloth: { c: '#cf6c26', s: 'weave', size: 0.5, r: 0.95, sh: 0.18 }, wood: { c: '#d3b083', s: 'oak', size: 1.1, r: 0.5, k: 0.45 }, steel: { c: '#17181a', r: 0.45, m: 0.5 }, white: { c: '#e4e4e1', r: 0.4 } } } };
 const MIRROR = { c: '#4a4d52', r: 0.04, m: 1 }; // 控制室觀景窗 = 黑色魔術鏡 (不透明、會反射觀眾席)
 const CHAR = { c: '#423f3e', s: 'acoustic', size: 0.8, r: 0.9, k: 0.35 }; // 小廳 C 牆面
 const WHITE = { c: '#e6e2da', s: 'smooth', size: 1.6, r: 0.9, k: 0.12 }, BLACK = { c: '#17181b', r: 0.95 }, WARM = { c: '#ffc98a', e: 3.2 }, COOL = { c: '#dfe9ff', e: 3 };
@@ -50,7 +52,7 @@ export const CONFIG = {
       // 門片:模型只有開口、沒有門扇,由 web/doors.js 依開口尺寸補上
       doors: { openings: [...[-1, 1].flatMap((s) => [[[10.37, 12.37], [0, 2.2]], [[33.44, 35.44], [0, 2.2]], [[35.44, 37.84], [6.15, 8.35]]].map(([u, z]) => ({ axis: 'x', at: s * 14.275, u, z, leaves: 2, side: -s }))), { axis: 'y', at: 40.645, u: [-4.35, -3.35], z: [6.71, 8.91], leaves: 1, side: -1 }] },
       probe: [0, 22, 5.6], // 環景拍攝點
-      materials: { ...STAGE, 玻璃: MIRROR },
+      seat: SEATS, materials: { ...STAGE, 玻璃: MIRROR },
       label: '大型演藝廳', sub: '模型實際 902 席 · 28.4 × 43.3 m', floor: /^_0[123]_|^_04_.*(基座|踏步|階|地板)|^_05_.*(台面|單階)|^_07_.*(四樓走道|平台)|^_10_/,
       carpet: /^_0[123]_/, wallTint: /^_0[56]_.*\/.*(牆|入口|封板|門楣)/, ceilNodes: /^_08_/, columns: /^_11_|^_04_.*(控制室側牆|門側|門楣|窗側牆|窗下牆|窗上牆)/, hideTop: /^_0[89]_/, pilaster: /分節/,
       lights: { amb: 1.4, room: [[-7, 17, 6.6], [7, 17, 6.6], [-7, 27, 6.8], [7, 27, 6.8], [-7, 37, 8.8], [7, 37, 8.8]], power: 270, angle: 1.15, stage: [[-6, 13, 6.2, -2, 4], [6, 13, 6.2, 2, 4], [0, 14, 6.2, 0, 3]], stageAngle: 0.8, stagePower: 380 },
@@ -99,7 +101,7 @@ export const CONFIG = {
       doors: { seams: [{ axis: 'x', at: -6.3, u: 6.1, z: [0, 2.2], side: 1 }, { axis: 'x', at: 6.3, u: 6.75, z: [0, 2.2], side: -1 }] }, // 雙開門中縫
       hide: /階燈|嵌燈/, // 模型裡有、但網頁不顯示的物件:踏步立面的階燈、天花燈槽裡的方形嵌燈 (已改為線燈)
       probe: [0, 11, 2.7],
-      materials: { ...STAGE, 玻璃: MIRROR }, label: '小型演藝廳', sub: '模型實際 237 席 · 12.5 × 22.8 m', floor: /^_01_|^_02_.*(木台|側階)|^_04_.*階地|^_05_.*平台/,
+      seat: SEATS, materials: { ...STAGE, 玻璃: MIRROR }, label: '小型演藝廳', sub: '模型實際 237 席 · 12.5 × 22.8 m', floor: /^_01_|^_02_.*(木台|側階)|^_04_.*階地|^_05_.*平台/,
       carpet: /^_01_|^_04_.*階地/, wallTint: /^_0(2|2B|3|5)_.*\/.*(牆|壁|過梁|門楣|窗)/, ceilNodes: /^_06_.*(吸音板|嵌燈)/, hideTop: /^_06_/, pilaster: /分縫/, columns: /^_05_.*窗上/, screen: /LED/,
       // LED 幕:rect = 畫面範圍 [x0, z0, x1, z1]、glow = 發光強度;要播自己的影片時填 video: './media/檔名.mp4' (H.264,建議 1920 x 1080 以內)
       led: { rect: [-2.88, 0.55, 2.88, 3.75], glow: 1.5, video: null },
