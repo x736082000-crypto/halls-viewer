@@ -21,6 +21,7 @@ import { trackKeys } from './keys.js';
 import { buildStage, blackout } from './stage.js';
 import { findEdges, buildNosing } from './nosing.js';
 import { buildSeats } from './seats.js';
+import { Walkable } from './collide.js';
 
 const $ = (s) => document.querySelector(s), V = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
 const KINDS = ['ceil', 'wall', 'carpet3'];
@@ -165,6 +166,8 @@ async function loadSpace(key) {
     if (C.stage.black) blackout(S.root, C.stage.black, material, (o) => ['wall', 'col'].includes(o.userData.role));
   }
   if (C.partition) S.parts = [new Partition('A', 1, panels.A, addDoor(S, 1)), new Partition('B', -1, panels.B, addDoor(S, -1))];
+  { const solids = []; S.root.traverse((o) => { if (o.isMesh && !o.isInstancedMesh && !S.floors.includes(o) && o.userData.mat !== 'curtain' && !/格屏/.test(o.userData.model ?? '') && o.userData.role !== 'screen') solids.push(o); });
+    S.walk = new Walkable(S.floors, solids, C.views[0].p, C.room.block, S.parts.map((p, i) => ({ x: i ? -14.41 : 14.41, y0: 4.6, y1: 26.6, shut: () => p.progress < 1 }))); }
   return (spaces[key] = S);
 }
 
@@ -247,18 +250,13 @@ function setMode(m) {
 }
 // 環繞:繞著視線前方最多 CONFIG.orbitRadius 公尺的一點轉,鏡頭一律留在室內 (不穿出牆面、天花與展開的隔屏);滾輪 / 雙指 = 沿視線前進後退。
 // 只有「俯瞰」類視角 (top) 例外,本來就要從外面往下看。
-// space.room = { x 半寬, y: [前, 後], stage: [舞台深度, 該處半寬], back: [後方中央房間的 y, 半寬], top: [[y, 最高鏡頭高度], ...] }
+// space.room = { top: [[y, 最高鏡頭高度], ...], block: [不可進入的矩形] }
 let hold = null, over = false; // hold = { r 半徑, last 上一格的距離 },null = 不限制;over = 目前是俯瞰視角
-const lim = (y, x) => { // 該位置可以活動的範圍 (模型座標)
-  const R = cur.C.room, T = R.top; let i = 1; while (i < T.length - 1 && T[i][0] < y) i++; const [a, za] = T[i - 1], [b, zb] = T[i], hw = R.stage && y < R.stage[0] ? R.stage[1] : R.x;
-  let x0 = -hw, x1 = hw, y1 = R.y[1]; const w = 14.1; // w = 隔屏中心線往內
-  if (R.back) { if (y > R.back[0]) { if (x > 0) x0 = R.back[1]; else x1 = -R.back[1]; } else if (Math.abs(x) < R.back[1]) y1 = R.back[0]; }
-  cur.parts.forEach((p, k) => { if (p.progress >= 1) return; const s = k ? -1 : 1; if (x * s > w + 0.3) { if (s > 0) x0 = w + 0.6; else x1 = -w - 0.6; } else if (s > 0) x1 = Math.min(x1, w); else x0 = Math.max(x0, -w); });
-  return { x0, x1, y0: R.y[0], y1, z1: za + (zb - za) * Math.min(1, Math.max(0, (y - a) / (b - a))) }; };
-const E = 1e-4, inRoom = (p) => { const L = lim(-p.z, p.x); return p.x >= L.x0 - E && p.x <= L.x1 + E && -p.z >= L.y0 - E && -p.z <= L.y1 + E && p.y <= L.z1 + E; };
-const pullIn = (p) => { const L = lim(-p.z, p.x); return p.set(Math.min(L.x1, Math.max(L.x0, p.x)), Math.min(L.z1, p.y), Math.min(-L.y0, Math.max(-L.y1, p.z))); };
-function reach(p, d, max) { // 從 p 往 d 方向最多走 max,不出界的距離 (每 0.15 m 檢查一次)
-  const q = new THREE.Vector3(), ok = (s) => inRoom(q.copy(p).addScaledVector(d, s)), n = Math.ceil(max / 0.15); let a = 0, b = max, hit = false;
+const topAt = (y) => { const T = cur.C.room.top; let i = 1; while (i < T.length - 1 && T[i][0] < y) i++; const [a, za] = T[i - 1], [b, zb] = T[i]; return za + (zb - za) * Math.min(1, Math.max(0, (y - a) / (b - a))); };
+const inRoom = (p) => cur.walk.ok(p.x, -p.z) && p.y <= topAt(-p.z) + 1e-4; // 牆、柱、門、展開的隔屏由 web/collide.js 判斷
+const pullIn = (p) => { const [x, y] = cur.walk.nearest(p.x, -p.z); return p.set(x, Math.min(topAt(y), p.y), -y); };
+function reach(p, d, max) { // 從 p 往 d 方向最多走 max,不出界的距離 (每 0.1 m 檢查一次)
+  const q = new THREE.Vector3(), ok = (s) => inRoom(q.copy(p).addScaledVector(d, s)), n = Math.ceil(max / 0.1); let a = 0, b = max, hit = false;
   for (let k = 1; k <= n; k++) { const s = max * k / n; if (!ok(s)) { b = s; hit = true; break; } a = s; } if (!hit) return max;
   for (let k = 0; k < 8; k++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } return a; }
 function enterOrbit(d, dist) { // d = 視線方向、dist = 原本到目標的距離
@@ -272,7 +270,7 @@ function tickOrbit(ground) {
   orbit.update(); const go = (hold.last - aim()) * 12 / Math.max(1, hold.last); // 縮放量改成前進的距離 (滾輪一格約 0.6 m)
   if (Math.abs(go) > 0.005) { c.copy(t).addScaledVector(d, -hold.last); c.addScaledVector(d, Math.sign(go) * reach(c, d.clone().multiplyScalar(Math.sign(go)), Math.abs(go))); hold.r = Math.max(0.4, reach(c, d, CONFIG.orbitRadius)); t.copy(c).addScaledVector(d, hold.r); }
   pullIn(t); c.copy(t).addScaledVector(d, -reach(t, d.clone().negate(), hold.r)); // 平移也不出界
-  const g = ground(); if (g !== undefined) c.y = Math.min(lim(-c.z, c.x).z1, Math.max(c.y, g + 0.3));
+  const g = ground(); if (g !== undefined) c.y = Math.min(topAt(-c.z), Math.max(c.y, g + 0.3));
   hold.last = c.distanceTo(t); if (hold.last > 0.01) camera.lookAt(t);
 }
 function goView(i, next, instant = false) {
@@ -297,7 +295,7 @@ function tickCamera(dt) {
   if (mode === 'orbit') { tickOrbit(ground); return; }
   if (on('KeyF')) flying = false;
   const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - joy.y, r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + joy.x, v = (on('ShiftLeft', 'ShiftRight') ? 6 : 2.6) * dt;
-  camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.position.x += (-Math.sin(yaw) * f + Math.cos(yaw) * r) * v; camera.position.z += (-Math.cos(yaw) * f - Math.sin(yaw) * r) * v;
+  camera.rotation.set(pitch, yaw, 0, 'YXZ'); { const p = camera.position, [x, y] = cur.walk.slide(p.x, -p.z, (-Math.sin(yaw) * f + Math.cos(yaw) * r) * v, (Math.cos(yaw) * f + Math.sin(yaw) * r) * v); p.x = x; p.z = -y; } // 碰到牆就沿牆滑
   if (flying) { const g = ground(); if (g !== undefined) camera.position.y = Math.max(camera.position.y, g + 0.3); return; }
   const h = ground(camera.position.y); if (h !== undefined) camera.position.y += (h + CONFIG.eyeHeight - camera.position.y) * Math.min(1, dt * 8);
 }
@@ -389,4 +387,4 @@ function frame(now) {
 }
 setQuality(res.q); requestAnimationFrame(frame);
 { const h = /^#(\w+)-([ABC])-([ABC])-([ABC])(?:-([AB]))?$/.exec(location.hash), ok = h && CONFIG.spaces[h[1]]; go(ok ? h[1] : 'main', ok ? h.slice(2) : undefined); }
-window.__app = { orbit, get mode() { return mode; }, get flying() { return !!fly; }, inRoom, scene, camera, renderer, composer, get cur() { return cur; }, goView, pick, go, bakeProbe, get probeL() { return probeL; } }; // 檢查用
+window.__app = { orbit, get mode() { return mode; }, get flying() { return !!fly; }, inRoom, groundAt: (x, y, z = 30) => { ray.set(new THREE.Vector3(x, z, -y), DOWN); return ray.intersectObjects(cur.floors, false)[0]?.point.y; }, scene, camera, renderer, composer, get cur() { return cur; }, goView, pick, go, bakeProbe, get probeL() { return probeL; } }; // 檢查用
