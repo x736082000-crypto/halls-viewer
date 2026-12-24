@@ -230,23 +230,53 @@ function bakeProbe() {
 }
 
 // ---------- 視角與操作 ----------
-const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.dampingFactor = 0.12; orbit.maxDistance = 90;
+const orbit = new OrbitControls(camera, renderer.domElement); orbit.enableDamping = true; orbit.dampingFactor = 0.12; orbit.minDistance = 0.3; orbit.maxDistance = 90;
 if (CONFIG.invertX.orbit) { const f = orbit._rotateLeft; orbit._rotateLeft = (a) => f.call(orbit, -a); } // OrbitControls 沒有單獨反轉左右的設定
 const keys = trackKeys((e) => { // 傳回 false = 不當成移動鍵
   if (e.code === 'KeyH') { if (!e.repeat) document.body.classList.toggle('hide'); return false; }
   if (/SELECT|INPUT/.test(e.target.tagName)) return false;
-  if (/^Arrow|^Key[WASD]$/.test(e.code) && mode === 'orbit') setMode('walk');
+  if (/^Arrow|^Key[WASD]$/.test(e.code) && mode === 'orbit') { pref = 'walk'; setMode('walk'); }
 }), joy = { x: 0, y: 0, id: null }, ray = new THREE.Raycaster(), DOWN = new THREE.Vector3(0, -1, 0), UP = new THREE.Vector3(0, 1, 0);
-let mode = 'orbit', fly = null, yaw = 0, pitch = 0, flying = false; // flying = 用 Q / E 調過高度:走動時維持該高度,按 F 才回到地面
+let mode = 'orbit', pref = CONFIG.startMode, /* 使用者選的模式:切換視角、空間時沿用 */ fly = null, yaw = 0, pitch = 0, flying = false; // flying = 用 Q / E 調過高度:走動時維持該高度,按 F 才回到地面
 function setMode(m) {
   mode = m; fly = null; flying = false; orbit.enabled = m === 'orbit'; document.body.classList.toggle('walk', m === 'walk'); $('#mOrbit').classList.toggle('on', m === 'orbit'); $('#mWalk').classList.toggle('on', m === 'walk');
   const d = camera.getWorldDirection(new THREE.Vector3());
-  if (m === 'walk') { yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); if (!$('#showCeil').checked) goView(0, 'walk', true); } // 從俯瞰進入行走:先回到室內
-  else orbit.target.copy(camera.position).addScaledVector(d, 5);
-  $('#hint').textContent = m === 'walk' ? '拖曳轉頭 · W A S D 或方向鍵行走 · Q 上升 / E 下降 · F 回到地面 · Shift 加速' : '拖曳旋轉 · 滾輪縮放 · 右鍵平移 · Q 上升 / E 下降';
+  if (m === 'walk') { yaw = Math.atan2(-d.x, -d.z); pitch = Math.asin(d.y); if (over) goView(0, 'walk', true); } // 從俯瞰進入行走:先回到室內
+  else enterOrbit(d, 5);
+  $('#hint').textContent = m === 'walk' ? '拖曳轉頭 · W A S D 或方向鍵行走 · Q 上升 / E 下降 · F 回到地面 · Shift 加速' : '拖曳旋轉 · 滾輪前進後退 · 右鍵平移 · Q 上升 / E 下降';
 }
-function goView(i, next = 'orbit', instant = false) {
-  const v = cur.C.views[i]; if (mode === 'walk') setMode('orbit');
+// 環繞:繞著視線前方最多 CONFIG.orbitRadius 公尺的一點轉,鏡頭一律留在室內 (不穿出牆面、天花與展開的隔屏);滾輪 / 雙指 = 沿視線前進後退。
+// 只有「俯瞰」類視角 (top) 例外,本來就要從外面往下看。
+// space.room = { x 半寬, y: [前, 後], stage: [舞台深度, 該處半寬], back: [後方中央房間的 y, 半寬], top: [[y, 最高鏡頭高度], ...] }
+let hold = null, over = false; // hold = { r 半徑, last 上一格的距離 },null = 不限制;over = 目前是俯瞰視角
+const lim = (y, x) => { // 該位置可以活動的範圍 (模型座標)
+  const R = cur.C.room, T = R.top; let i = 1; while (i < T.length - 1 && T[i][0] < y) i++; const [a, za] = T[i - 1], [b, zb] = T[i], hw = R.stage && y < R.stage[0] ? R.stage[1] : R.x;
+  let x0 = -hw, x1 = hw, y1 = R.y[1]; const w = 14.1; // w = 隔屏中心線往內
+  if (R.back) { if (y > R.back[0]) { if (x > 0) x0 = R.back[1]; else x1 = -R.back[1]; } else if (Math.abs(x) < R.back[1]) y1 = R.back[0]; }
+  cur.parts.forEach((p, k) => { if (p.progress >= 1) return; const s = k ? -1 : 1; if (x * s > w + 0.3) { if (s > 0) x0 = w + 0.6; else x1 = -w - 0.6; } else if (s > 0) x1 = Math.min(x1, w); else x0 = Math.max(x0, -w); });
+  return { x0, x1, y0: R.y[0], y1, z1: za + (zb - za) * Math.min(1, Math.max(0, (y - a) / (b - a))) }; };
+const E = 1e-4, inRoom = (p) => { const L = lim(-p.z, p.x); return p.x >= L.x0 - E && p.x <= L.x1 + E && -p.z >= L.y0 - E && -p.z <= L.y1 + E && p.y <= L.z1 + E; };
+const pullIn = (p) => { const L = lim(-p.z, p.x); return p.set(Math.min(L.x1, Math.max(L.x0, p.x)), Math.min(L.z1, p.y), Math.min(-L.y0, Math.max(-L.y1, p.z))); };
+function reach(p, d, max) { // 從 p 往 d 方向最多走 max,不出界的距離 (每 0.15 m 檢查一次)
+  const q = new THREE.Vector3(), ok = (s) => inRoom(q.copy(p).addScaledVector(d, s)), n = Math.ceil(max / 0.15); let a = 0, b = max, hit = false;
+  for (let k = 1; k <= n; k++) { const s = max * k / n; if (!ok(s)) { b = s; hit = true; break; } a = s; } if (!hit) return max;
+  for (let k = 0; k < 8; k++) { const m = (a + b) / 2; if (ok(m)) a = m; else b = m; } return a; }
+function enterOrbit(d, dist) { // d = 視線方向、dist = 原本到目標的距離
+  if (over) { hold = null; orbit.target.copy(camera.position).addScaledVector(d, dist); return; }
+  pullIn(camera.position); const r = Math.max(0.4, reach(camera.position, d, Math.min(dist, CONFIG.orbitRadius)));
+  hold = { r, last: r }; orbit.target.copy(camera.position).addScaledVector(d, r);
+}
+function tickOrbit(ground) {
+  if (!hold) { orbit.update(); return; }
+  const d = new THREE.Vector3(), c = camera.position, t = orbit.target, aim = () => { d.subVectors(t, c); const l = d.length(); d.divideScalar(l || 1); return l; };
+  orbit.update(); const go = (hold.last - aim()) * 12 / Math.max(1, hold.last); // 縮放量改成前進的距離 (滾輪一格約 0.6 m)
+  if (Math.abs(go) > 0.005) { c.copy(t).addScaledVector(d, -hold.last); c.addScaledVector(d, Math.sign(go) * reach(c, d.clone().multiplyScalar(Math.sign(go)), Math.abs(go))); hold.r = Math.max(0.4, reach(c, d, CONFIG.orbitRadius)); t.copy(c).addScaledVector(d, hold.r); }
+  pullIn(t); c.copy(t).addScaledVector(d, -reach(t, d.clone().negate(), hold.r)); // 平移也不出界
+  const g = ground(); if (g !== undefined) c.y = Math.min(lim(-c.z, c.x).z1, Math.max(c.y, g + 0.3));
+  hold.last = c.distanceTo(t); if (hold.last > 0.01) camera.lookAt(t);
+}
+function goView(i, next, instant = false) {
+  const v = cur.C.views[i]; next ??= v.top ? 'orbit' : pref; over = !!v.top; hold = null; if (mode === 'walk') setMode('orbit');
   showCeil(!v.top); fly = { p0: camera.position.clone(), p1: V(v.p), t0: orbit.target.clone(), t1: V(v.t), k: instant ? 1 : 0, next }; orbit.enabled = false; mark('#views', i);
   if (instant) tickCamera(0); // 立刻就位,不等下一格
 }
@@ -255,7 +285,7 @@ function tickCamera(dt) {
   if (fly) {
     fly.k = Math.min(1, fly.k + dt / 1.3); const e = fly.k * fly.k * (3 - 2 * fly.k), { t1, next } = fly;
     camera.position.lerpVectors(fly.p0, fly.p1, e); orbit.target.lerpVectors(fly.t0, t1, e); camera.lookAt(orbit.target);
-    if (fly.k === 1) { setMode(next); if (next === 'orbit') orbit.target.copy(t1); }
+    if (fly.k === 1) { setMode(next); if (next === 'orbit') { const d = t1.clone().sub(camera.position), l = d.length(); enterOrbit(d.divideScalar(l), l); } }
     return;
   }
   const on = (...c) => c.some((k) => keys.has(k)), dy = (on('KeyQ') - on('KeyE')) * (on('ShiftLeft', 'ShiftRight') ? 5 : 2) * dt; // Q 上升、E 下降
@@ -264,7 +294,7 @@ function tickCamera(dt) {
     const L = [...cur.top, ...cur.ceil, ...Object.entries(cur.built).filter(([k]) => k.startsWith('ceil')).map(([, g]) => g)].filter((o) => o.visible);
     ray.set(camera.position, UP); return ray.intersectObjects(L, true)[0]?.point.y ?? 99; };
   if (dy) { flying = true; const y0 = camera.position.y, y = Math.min(30, dy > 0 ? Math.max(y0, roof() - 0.25) : 30, Math.max((ground() ?? 0) + 0.3, y0 + dy)); camera.position.y = y; if (mode === 'orbit') orbit.target.y += y - y0; } // 最低離地 0.3 m
-  if (mode === 'orbit') { orbit.update(); return; }
+  if (mode === 'orbit') { tickOrbit(ground); return; }
   if (on('KeyF')) flying = false;
   const f = on('KeyW', 'ArrowUp') - on('KeyS', 'ArrowDown') - joy.y, r = on('KeyD', 'ArrowRight') - on('KeyA', 'ArrowLeft') + joy.x, v = (on('ShiftLeft', 'ShiftRight') ? 6 : 2.6) * dt;
   camera.rotation.set(pitch, yaw, 0, 'YXZ'); camera.position.x += (-Math.sin(yaw) * f + Math.cos(yaw) * r) * v; camera.position.z += (-Math.cos(yaw) * f - Math.sin(yaw) * r) * v;
@@ -274,7 +304,7 @@ function tickCamera(dt) {
 { const el = renderer.domElement; let d = null;
   const grab = (o, e) => { try { o.setPointerCapture(e.pointerId); } catch {} };
   addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch' && !isTouch()) { document.body.classList.add('touch'); resize(); } }, true);
-  el.addEventListener('pointerdown', (e) => { if (fly) setMode('orbit'); if (mode === 'walk' && !d) { d = [e.clientX, e.clientY, e.pointerId]; grab(el, e); } }, true); // 記住是哪一根手指:一手搖桿、一手轉頭
+  el.addEventListener('pointerdown', (e) => { if (fly) setMode(fly.next); if (mode === 'walk' && !d) { d = [e.clientX, e.clientY, e.pointerId]; grab(el, e); } }, true); // 記住是哪一根手指:一手搖桿、一手轉頭
   el.addEventListener('pointermove', (e) => { if (!d || e.pointerId !== d[2]) return; const k = e.pointerType === 'touch' ? 1.5 : 1; yaw += (e.clientX - d[0]) * (CONFIG.invertX.walk ? -0.0035 : 0.0035) * k; pitch = Math.max(-1.4, Math.min(1.4, pitch + (e.clientY - d[1]) * 0.0035 * k)); d = [e.clientX, e.clientY, d[2]]; });
   for (const t of ['pointerup', 'pointercancel']) addEventListener(t, (e) => { if (d && e.pointerId === d[2]) d = null; });
   // 觸控:左下搖桿 = W A S D、右下按鍵 = Q / F / E
@@ -282,7 +312,7 @@ function tickCamera(dt) {
   const end = (e) => { if (e && e.pointerId !== joy.id) return; joy.id = null; joy.x = joy.y = 0; J.firstChild.style.transform = ''; J.classList.remove('on'); };
   J.addEventListener('pointerdown', (e) => { if (joy.id !== null) return; joy.id = e.pointerId; J.classList.add('on'); grab(J, e); mv(e); e.preventDefault(); }); J.addEventListener('pointermove', (e) => e.pointerId === joy.id && mv(e));
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) J.addEventListener(t, end);
-  for (const [id, code] of [['#vUp', 'KeyQ'], ['#vFloor', 'KeyF'], ['#vDown', 'KeyE']]) { const b = $(id); b.addEventListener('pointerdown', (e) => { if (fly) setMode('orbit'); keys.add(code); grab(b, e); e.preventDefault(); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => keys.delete(code)); }
+  for (const [id, code] of [['#vUp', 'KeyQ'], ['#vFloor', 'KeyF'], ['#vDown', 'KeyE']]) { const b = $(id); b.addEventListener('pointerdown', (e) => { if (fly) setMode(fly.next); keys.add(code); grab(b, e); e.preventDefault(); }); for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(t, () => keys.delete(code)); }
   addEventListener('blur', () => { d = null; end(); }); for (const o of [J, $('#vbtn')]) o.addEventListener('contextmenu', (e) => e.preventDefault());
   // 面板往左滑即可收起 (滑桿、選單上的拖曳不算);滑不到一半會彈回
   const Pn = $('#panel'); let sw = null;
@@ -320,7 +350,7 @@ for (const [k, M] of Object.entries(CONFIG.moods)) btn('#moods', k, M.label, () 
 for (const [k, q] of Object.entries(CONFIG.quality.levels)) btn('#quality', k, q.label, () => { res.manual = true; setQuality(k); });
 for (const [k, l, ...to] of LAYOUTS) btn('#layouts', k, l, () => cur.parts.forEach((p, i) => p.play(to[i] ? 1 : -1)));
 $('#showCeil').onchange = (e) => showCeil(e.target.checked); $('#showSeats').onchange = (e) => showSeats(e.target.checked);
-$('#mOrbit').onclick = () => setMode('orbit'); $('#mWalk').onclick = () => setMode('walk'); $('#hide').onclick = $('#close').onclick = $('#toggle').onclick = () => document.body.classList.toggle('hide');
+$('#mOrbit').onclick = () => setMode((pref = 'orbit')); $('#mWalk').onclick = () => setMode((pref = 'walk')); $('#hide').onclick = $('#close').onclick = $('#toggle').onclick = () => document.body.classList.toggle('hide');
 addEventListener('resize', () => { resize(); if (cur) composer.render(); });
 
 // 網址記住目前的空間與方案,可直接分享:#banquet-A-B-C (空間-天花-牆面-地毯);演藝廳選座椅 B 時多一段:#main-A-A-A-B
@@ -332,7 +362,7 @@ async function go(key, picks) {
   if (cur) scene.remove(cur.root);
   cur = S; scene.add(S.root); buildPanel(S); buildLights(S.C.lights);
   const p = picks ?? KINDS.map((x) => S.pick[x] ?? 'A'); const seat = picks?.[3] ?? S.pick.seat ?? 'A'; KINDS.forEach((x, i) => pick(x, p[i]));
-  showSeats(true); pickSeat(seat); goView(0, 'orbit', true); mark('#tabs', key);
+  showSeats(true); pickSeat(seat); goView(0, undefined, true); mark('#tabs', key);
   L.textContent = '載入材質中…'; composer.render(); await texturesReady(); if (id !== loadId) return; bakeProbe(); L.style.display = 'none'; // 先算一格觸發貼圖下載,到齊才顯示
 }
 
@@ -359,4 +389,4 @@ function frame(now) {
 }
 setQuality(res.q); requestAnimationFrame(frame);
 { const h = /^#(\w+)-([ABC])-([ABC])-([ABC])(?:-([AB]))?$/.exec(location.hash), ok = h && CONFIG.spaces[h[1]]; go(ok ? h[1] : 'main', ok ? h.slice(2) : undefined); }
-window.__app = { scene, camera, renderer, composer, get cur() { return cur; }, goView, pick, go, bakeProbe, get probeL() { return probeL; } }; // 檢查用
+window.__app = { orbit, get mode() { return mode; }, get flying() { return !!fly; }, inRoom, scene, camera, renderer, composer, get cur() { return cur; }, goView, pick, go, bakeProbe, get probeL() { return probeL; } }; // 檢查用
